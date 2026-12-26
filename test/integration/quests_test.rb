@@ -37,7 +37,7 @@ class QuestsTest < ActionDispatch::IntegrationTest
     assert_empty Quests.board(@user).map(&:key) & internal
   end
 
-  test "the reship quest only comes up once a project has been rejected" do
+  test "the reship quest only comes up while a project can be reshipped" do
     weeks = (0...Quests::CATALOGUE.length).map { |n| Date.current + n.weeks }
     keys = -> { weeks.flat_map { |on| Quests.board(@user, on: on).map(&:key) } }
     @user.update!(tour_seen_at: 1.week.ago, hackatime_token_expires_at: 1.year.from_now)
@@ -47,14 +47,24 @@ class QuestsTest < ActionDispatch::IntegrationTest
     assert weeks.all? { |on| Quests.board(@user, on: on).size == Quests::ON_THE_BOARD }
 
     project.reject!(reviewer: create_reviewer, reason: "Needs a README.")
-
     assert_includes keys.call, "revise_one"
+
+    project.update_columns(permanently_rejected_at: Time.current)
+    assert_not_includes keys.call, "revise_one"
+
+    approved = create_released_project(user: @user)
+    assert_includes keys.call, "revise_one"
+
+    approved.update_columns(released_at: nil)
+    assert_not_includes keys.call, "revise_one"
+
+    approved.update_columns(released_at: Time.current)
 
     week = weeks.find { |on| Quests.board(@user, on: on).any? { it.key == "revise_one" } }
     travel_to(week.noon) do
       get quest_board_path, headers: { "Turbo-Frame" => QuestBoardComponent::FRAME_ID }
     end
-    assert_select "li", text: /Reship a rejected project/
+    assert_select "li", text: /Reship a project/
     FileUtils.mkdir_p(Rails.root.join("tmp/screenshots"))
     File.write(Rails.root.join("tmp/screenshots/quest_board_reship.html"), response.body)
   end
