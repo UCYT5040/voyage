@@ -18,7 +18,7 @@ class StreakTodayTest < ApplicationSystemTestCase
 
   teardown { Rails.cache = @cache }
 
-  test "hovering the streak pulls today's exact time, and only then" do
+  test "clicking the streak pulls today's exact time, and only then" do
     sign_in_as @user
     visit shop_path
     assert_selector ".band__chip--streak .streak-fire--pending"
@@ -26,8 +26,9 @@ class StreakTodayTest < ApplicationSystemTestCase
     sleep 0.5
     assert_not_requested @stats
 
-    find(".band__chip--streak").hover
+    find(".band__chip--streak").click
     assert_selector "#streak-today", text: "14m 9s of 15m tracked today"
+    assert_selector "#streak-today", text: "1 streak freeze left"
     assert_operator page.evaluate_script("document.querySelector('#streak-today').getBoundingClientRect().top"), :>=, 0
     assert_equal 849, @day.reload.seconds
     screenshot "streak-today/pending"
@@ -41,7 +42,10 @@ class StreakTodayTest < ApplicationSystemTestCase
     visit shop_path
 
     find(".band__chip--streak").hover
-    assert_selector "#streak-today", exact_text: "1h 2m 5s tracked today"
+    assert_selector "#streak-today", text: "1h 2m 5s tracked today"
+    freezes = @user.reload.streak_freezes
+    assert_operator freezes, :>, 0
+    assert_selector "#streak-today", exact_text: "1h 2m 5s tracked today\n#{freezes} #{"streak freeze".pluralize(freezes)} left"
     assert_no_selector ".band__chip--streak .streak-fire--pending"
     assert_selector ".band__chip--streak .tally", text: "3 days"
     screenshot "streak-today/kept"
