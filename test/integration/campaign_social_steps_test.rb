@@ -5,8 +5,8 @@ require "test_helper"
 # Ways these steps could count wrongly: a sticker on your own page, the same page twice, a one-way follow
 # counting as mutual, only one side of a mutual follow being credited, a follow made for an earlier step
 # blocking a mutual follow of the same person, a refused rainbow claim counting, a circuit week that ended
-# before the step opened, a week with too few people, a missed week or a gap not breaking the streak, and a
-# week still waiting on review breaking it when it shouldn't.
+# before the step opened, a week with too few people (approved or not), a missed week or a gap not breaking the
+# streak, and a week still waiting on review not counting.
 class CampaignSocialStepsTest < ActionDispatch::IntegrationTest
   def campaign_with(kind, requirement: 1, **attrs)
     campaign = create_published_campaign
@@ -140,10 +140,16 @@ class CampaignSocialStepsTest < ActionDispatch::IntegrationTest
     assert_equal 1, run.progress_on(step), "week 3 is missing, so the streak restarts at week 4"
 
     travel_to monday.in_time_zone("UTC") + 42.days + 1.hour
-    week.(5, :pending)
+    record.(week.(5, :pending, counted: [ ada, bex ], left: [ cyd ]))
+    assert_equal 0, run.progress_on(step)
+
     travel_to monday.in_time_zone("UTC") + 49.days + 1.hour
-    record.(week.(6, :completed))
-    assert run.reload.done?(step), "a pending week is skipped, so weeks 4 and 6 make two"
+    record.(week.(6, :pending))
+    assert_equal 1, run.progress_on(step)
+
+    travel_to monday.in_time_zone("UTC") + 56.days + 1.hour
+    record.(week.(7, :completed))
+    assert run.reload.done?(step), "a pending week counts, so weeks 6 and 7 make two"
     assert_equal step.requirement, run.progress_on(step)
     save_actions("campaign-circuit-streak-step", [ run ])
   ensure

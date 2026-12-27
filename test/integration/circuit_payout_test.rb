@@ -152,19 +152,52 @@ class CircuitPayoutTest < ActionDispatch::IntegrationTest
     File.write(Rails.root.join("tmp/screenshots/circuit_aged_out_payout.html"), response.body)
   end
 
-  test "the week paying out feeds a circuit streak step for each member" do
+  def start_circuit_streak_campaign
     campaign = create_published_campaign
     campaign.steps.first.update!(kind: :circuit_streak, min_members: 2, descriptor: "Keep it up")
     runs = [ @ada, @bex ].map do |user|
       CampaignEnrollment.start!(user: user, campaign: campaign.reload).tap { it.update!(started_at: 30.days.ago) }
     end
+    [ campaign.steps.first, runs ]
+  end
 
-    approve(@ada_project)
-    assert runs.none? { it.reload.done?(campaign.steps.first) }
+  test "a week already waiting on review finishes a circuit streak step at the next sweep, once" do
+    step, runs = start_circuit_streak_campaign
+    step.update!(gems: 1)
 
-    approve(@bex_project)
-    assert runs.all? { it.reload.done?(campaign.steps.first) }
+    2.times { Circuits::Settle.call(@week) }
+    assert @week.reload.pending?
+    assert runs.all? { it.reload.done?(step) }
+    assert_equal 0, LedgerEntry.circuit_completed.count
+    assert_equal 0, @circuit.reload.current_streak
+
+    [ @ada_project, @bex_project ].each { approve(it) }
+    assert @week.reload.completed?
     assert_equal [ @week, @week ], runs.map { it.step_actions.sole.subject }
+    assert_equal 2, LedgerEntry.campaign_step_completed.where(source: step).count
+    FileUtils.mkdir_p(Rails.root.join("tmp/screenshots"))
+    File.write(Rails.root.join("tmp/screenshots/circuit_streak_step_blue_week.json"),
+               JSON.pretty_generate(runs.map { it.step_completions.as_json }))
+  end
+
+  test "a week finishes a circuit streak step when it closes with everyone's hours logged, and not when someone is short" do
+    step, runs = start_circuit_streak_campaign
+    @week.update!(status: :open)
+    @week.members.update_all(refreshed_at: Time.current)
+    bex_row = member(@bex)
+    logged_at = bex_row.logged_at
+    bex_row.update!(logged_at: nil)
+    @bex.update!(hackatime_access_token: nil, hackatime_user_id: nil)
+
+    Circuits::Settle.close!(@week)
+    assert @week.reload.missed?
+    assert runs.none? { it.reload.done?(step) }
+
+    @week.update!(status: :open)
+    member(@bex).update!(logged_at: logged_at)
+    Circuits::Settle.close!(@week)
+    assert @week.reload.pending?
+    assert runs.all? { it.reload.done?(step) }
   end
 
   test "hours approved at a lower share can leave a member short of gold" do

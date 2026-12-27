@@ -83,7 +83,8 @@ module Circuits
       CircuitTickJob.set(wait: RETRY_AFTER).perform_later(@week.circuit_id) if @unsettled
       @week.circuit.recount_streak!
       grant_streak_gems if @completed.any?
-      @completed.each do |member|
+      # A pending week already counts for a campaign step, so it's recorded on every pass until it completes.
+      (@week.pending? ? @week.counted_members : @completed).each do |member|
         Campaigns::Progress.record!(user: member.user, kind: :circuit_streak, subject: @week,
                                     enrollment: CampaignEnrollment.active_at(member.user, @week.ends_at))
       end
