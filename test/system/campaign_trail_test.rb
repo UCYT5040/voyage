@@ -44,6 +44,54 @@ class CampaignTrailSystemTest < ApplicationSystemTestCase
     screenshot "campaign-trail-fork"
   end
 
+  test "avatars and the path tag don't cover other stops" do
+    ferris = Campaign.create!(region_id: 5, title: "Lost and found", description: "Nine stops close together.",
+                              badge_name: "Finder", badge_glyph: "F")
+    shared = %i[follow_user save_shop_item leave_guestbook_sticker].each_with_index.map do |kind, index|
+      ferris.steps.create!(position: index + 1, kind: kind, descriptor: "Shared step #{index + 1}")
+    end
+    paths = [ "Write back to Mister Anchovy", "Ask around the arcade" ].each_with_index.map do |name, index|
+      ferris.paths.create!(name: name, description: "A path.", position: index + 1)
+    end
+    paths.each_with_index do |path, index|
+      %i[like_devlog ship_project comment_on_project follow_project write_devlogs].each_with_index do |kind, offset|
+        ferris.steps.create!(position: 4 + (index * 5) + offset, kind: kind, descriptor: "Path step #{offset + 1}", path: path)
+      end
+    end
+    ferris.update!(reward_item: @campaign.reward_item)
+    assert ferris.publish!, ferris.errors.full_messages.to_sentence
+    @enrollment.update!(status: :completed)
+    CampaignEnrollment.start!(user: @user, campaign: ferris)
+    12.times do |i|
+      other = create_user(username: "other#{i}")
+      CampaignEnrollment.create!(user: other, campaign: @campaign, started_at: 1.day.ago, status: :completed)
+      enrollment = CampaignEnrollment.start!(user: other, campaign: ferris)
+      shared.first(i % 3).each { |step| enrollment.step_completions.create!(campaign_step: step) }
+    end
+
+    sign_in_as @user
+    visit "/map/5"
+    assert_selector ".map-trail-frame[data-region='5'] .map-trail__crowd", count: 3
+    assert_selector ".island-view.island-view--on", wait: 30
+    screenshot "campaign-trail-labels"
+    covered = page.evaluate_script(<<~JS)
+      (() => {
+        const trail = document.querySelector(".map-trail-frame[data-region='5']")
+        const parts = [...trail.querySelectorAll(".map-trail__node, .map-trail__fork-tag, .map-trail__crowd")].filter((el) => el.offsetWidth)
+        const isStop = (el) => el.matches(".map-trail__node")
+        const area = (el) => el.offsetWidth * el.offsetHeight
+        // Stops are ellipses, so a label may touch the corner of a stop's box without covering the stop.
+        const hit = (a, b) => {
+          const p = a.getBoundingClientRect(), q = b.getBoundingClientRect()
+          const w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top)
+          return w > 0 && h > 0 && w * h > 0.15 * Math.min(area(a), area(b))
+        }
+        return parts.flatMap((a, i) => parts.slice(i + 1).filter((b) => !a.contains(b) && !(isStop(a) && isStop(b)) && hit(a, b)).map((b) => `${a.className} / ${b.className}`))
+      })()
+    JS
+    assert_empty covered
+  end
+
   test "a counted step shows its progress on the stop" do
     @enrollment.step_completions.create!(campaign_step: @first)
     assert @enrollment.reload.choose_path!(@high)
