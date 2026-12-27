@@ -6,6 +6,7 @@ class ProjectEvent < ApplicationRecord
 
   belongs_to :project
   belongs_to :actor, class_name: "User", optional: true
+  has_many :review_comments, inverse_of: :project_event
   has_many :ship_note_revisions, -> { order(:id) }
 
   enum :kind, {
@@ -43,6 +44,13 @@ class ProjectEvent < ApplicationRecord
   def readonly? = persisted?
 
   def decision? = approved? || rejected?
+
+  # project is nil once it's deleted. A tutorial approval is automatic, so no reviewer is behind it.
+  def discussable? = decision? && shared? && project.present? && !project.tutorial?
+
+  def discussable_by?(user)
+    user.present? && discussable? && (user.id == project.user_id || user.can_review?)
+  end
 
   # update_all because a saved event is read-only. Project#edit_ship_note holds the lock and checks the text.
   def replace_ship_note!(text)

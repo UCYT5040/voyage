@@ -29,8 +29,9 @@ module Ui
 
     def initialize(event:, connected: true, reviewable: false, devlogs: nil,
                    hour_reviews: nil, paid_ids: nil, latest_answered_id: nil, owner: nil,
-                   ship_note_revisions: nil, ship_note_editable: false)
+                   ship_note_revisions: nil, ship_note_editable: false, review_comments: {})
       @event = event
+      @review_comments = review_comments
       @connected = connected
       @reviewable = reviewable
       @owner = owner

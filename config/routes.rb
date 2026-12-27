@@ -74,6 +74,12 @@ Rails.application.routes.draw do
   end
   resources :devlog_comments, :profile_comments, only: [], concerns: :likeable
 
+  resources :review_decisions, only: [] do
+    resources :comments, only: %i[create destroy], controller: "review_comments" do
+      patch :dismiss, on: :member
+    end
+  end
+
   get "/feed", to: "feed#show", as: :feed
   get "/feed/popular", to: "feed#popular", as: :popular_feed
   get "/feed/for-you", to: "feed#for_you", as: :for_you_feed
@@ -176,6 +182,7 @@ Rails.application.routes.draw do
   resource :identity_check, only: :create
   resource :announcements_read, only: :create, path: "announcements/read"
   resource :quest_board, only: :show, controller: "quests"
+  resource :weekly_hours_refresh, only: :create
 
   resources :badges, only: [] do
     member do
