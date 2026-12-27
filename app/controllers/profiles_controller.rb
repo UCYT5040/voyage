@@ -4,7 +4,8 @@
 class ProfilesController < ApplicationController
   include PublicProfiles
 
-  PROJECT_PREVIEW = 2
+  # .profile-preview in application.css shows as many of these as fit in one row, so its rules stop at the same number.
+  PROJECT_PREVIEW = 6
 
   throttle to: 120, within: 1.minute, with: -> { head :too_many_requests }
 

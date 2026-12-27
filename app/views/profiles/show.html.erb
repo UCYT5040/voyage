@@ -23,14 +23,14 @@
 
   <div class="profile__columns">
     <div class="profile__primary">
-      <section class="profile__section profile__section--cards" aria-labelledby="profile-projects">
+      <section class="profile__section profile__section--cards profile-preview" aria-labelledby="profile-projects">
         <div class="profile__section-head">
           <h2 id="profile-projects" class="pill-heading pill-heading--inline profile__heading"><%= link_to "Projects", profile_projects_path(@user.username), class: "profile__heading-link" %></h2>
           <% if @approved_count.positive? %>
             <span class="profile__count"><%= @approved_count %> approved</span>
           <% end %>
-          <% if @project_count > @projects.size %>
-            <%= link_to "See all #{@project_count}", profile_projects_path(@user.username), class: "link profile__more" %>
+          <% if @project_count > 2 %>
+            <%= link_to "See all #{@project_count}", profile_projects_path(@user.username), class: "link profile__more", data: { projects: @project_count } %>
           <% end %>
         </div>
         <% if @projects.any? || @owner %>

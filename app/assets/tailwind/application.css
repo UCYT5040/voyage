@@ -10372,6 +10372,39 @@
     }
   }
 
+  /* Each width fits one more 10rem card and its 1rem gap. "See all" hides once every project is shown. */
+  .profile-preview {
+    container: profile-preview / inline-size;
+  }
+
+  .profile-preview .ship-card:nth-child(n + 3) {
+    display: none;
+  }
+
+  @container profile-preview (width >= 32rem) {
+    .profile-preview .collection--gallery-sm {
+      grid-template-columns: repeat(auto-fill, minmax(max(10rem, (100% - 5rem) / 6), 1fr));
+    }
+
+    .profile-preview .ship-card:nth-child(3) { display: flex; }
+    .profile-preview .profile__more[data-projects="3"] { display: none; }
+  }
+
+  @container profile-preview (width >= 43rem) {
+    .profile-preview .ship-card:nth-child(4) { display: flex; }
+    .profile-preview .profile__more[data-projects="4"] { display: none; }
+  }
+
+  @container profile-preview (width >= 54rem) {
+    .profile-preview .ship-card:nth-child(5) { display: flex; }
+    .profile-preview .profile__more[data-projects="5"] { display: none; }
+  }
+
+  @container profile-preview (width >= 65rem) {
+    .profile-preview .ship-card:nth-child(6) { display: flex; }
+    .profile-preview .profile__more[data-projects="6"] { display: none; }
+  }
+
   @media (width >= 64rem) and (height >= 40rem) {
     body > div:has(> main > .profile) {
       height: 100dvh;
