@@ -3,6 +3,29 @@ import { Controller } from "@hotwired/stimulus"
 const HERE = "map-trail__node--here"
 const FRESH = "map-trail__node--fresh"
 
+// Where a label can go around its stop, in order of preference. "above-left" is above, reaching out to the left.
+const CORNERS = ["above-right", "above-left", "below-right", "below-left"]
+const TAG_SIDES = ["above", "below", "right", "left", ...CORNERS]
+const CROWD_SIDES = ["right", "above", "below", "left", ...CORNERS]
+const LABEL_GAP = 8
+
+const rectAt = (x, y, { w, h }) => ({ left: x - w / 2, right: x + w / 2, top: y - h / 2, bottom: y + h / 2 })
+
+// From the middle of the stop to the middle of the label.
+const offsetFor = (side, stop, label) => {
+  const beside = (stop.w + label.w) / 2 + LABEL_GAP
+  if (side === "left") return [-beside, 0]
+  if (side === "right") return [beside, 0]
+  const [row, reach] = side.split("-")
+  const slide = Math.max(0, label.w - stop.w) / 2
+  const dy = (stop.h + label.h) / 2 + LABEL_GAP
+  return [reach === "left" ? -slide : reach === "right" ? slide : 0, row === "above" ? -dy : dy]
+}
+
+const overlap = (a, b) =>
+  Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+  Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+
 // The stops on a region's campaign trail. Clicking one asks the region panel to show that step.
 export default class extends Controller {
   static targets = ["node", "path", "arrow", "tag"]
@@ -10,7 +33,10 @@ export default class extends Controller {
 
   connect() {
     this.home = this.nodeTargets.find((n) => n.classList.contains(HERE)) || null
-    this.resizeObserver = new ResizeObserver(() => this.placeArrows())
+    this.resizeObserver = new ResizeObserver(() => {
+      this.sizes = null
+      this.arrange()
+    })
     this.resizeObserver.observe(this.element)
     this.restore()
     this.compare()
@@ -62,7 +88,7 @@ export default class extends Controller {
     parts.forEach((part) => {
       if (part.dataset.pathId) part.toggleAttribute("hidden", part.dataset.pathId !== path)
     })
-    this.placeArrows()
+    this.arrange()
   }
 
   clear() {
@@ -100,7 +126,11 @@ export default class extends Controller {
   }
 
   markHere(node) {
-    this.nodeTargets.forEach((n) => n.classList.toggle(HERE, n === node))
+    this.nodeTargets.forEach((n) => {
+      if (n.classList.contains(HERE) === (n === node)) return
+      n.classList.toggle(HERE, n === node)
+      this.sizes?.delete(n)
+    })
   }
 
   place(percent, box) {
@@ -126,7 +156,7 @@ export default class extends Controller {
       line.setAttribute("y2", to[1])
     })
     this.points = points
-    this.placeArrows(box)
+    this.arrange(box)
   }
 
   // Percent coordinates stretch with the trail box, so the arrow angle is worked out in pixels.
@@ -145,6 +175,69 @@ export default class extends Controller {
       const offPath = arrow.dataset.pathId && arrow.dataset.pathId !== shown
       arrow.hidden = offPath || Math.hypot(dx, dy) < 64
     })
+  }
+
+  arrange(box = this.element.getBoundingClientRect()) {
+    this.placeArrows(box)
+    this.placeLabels(box)
+  }
+
+  // Puts each path tag and row of avatars on the side of its stop where the least of it is off the stage or
+  // over the region panel, another stop or another label. The current side is favoured, so labels don't jump
+  // around while the island turns.
+  placeLabels({ left, top, width: w, height: h }) {
+    if (!this.points || !w || !h) return
+    const within = (element) => {
+      const rect = element.getBoundingClientRect()
+      return { left: rect.left - left, right: rect.right - left, top: rect.top - top, bottom: rect.bottom - top }
+    }
+    const stage = within(this.element.closest(".overview__stage") || this.element)
+    const panel = document.querySelector(`.map-panel[data-region="${this.region}"]:not([hidden])`)
+    const stops = this.nodeTargets.filter((node) => !node.hidden).map((node) => {
+      const [x, y] = this.points[node.dataset.trailIndex]
+      const crowd = node.querySelector(".map-trail__crowd")
+      const count = node.querySelector(".map-trail__count")
+      return { node, crowd, count, x: (x / 100) * w, y: (y / 100) * h, size: this.sizeOf(node) }
+    })
+    const taken = stops.map(({ x, y, size }) => rectAt(x, y, size))
+    if (panel) taken.push(within(panel))
+    stops.forEach(({ count, x, y, size }) => {
+      if (!count) return
+      const countSize = this.sizeOf(count)
+      taken.push(rectAt(x, y + offsetFor("below", size, countSize)[1], countSize))
+    })
+
+    const settle = (label, sides, { x, y, size }) => {
+      const labelSize = this.sizeOf(label)
+      const options = sides.map((side) => {
+        const [dx, dy] = offsetFor(side, size, labelSize)
+        const rect = rectAt(x + dx, y + dy, labelSize)
+        const offStage = labelSize.w * labelSize.h - overlap(rect, stage)
+        const covered = taken.reduce((sum, other) => sum + overlap(rect, other), offStage)
+        return { side, rect, dx, dy, cost: side === label.dataset.side ? covered * 0.7 - 1 : covered }
+      })
+      const best = options.reduce((a, b) => (b.cost < a.cost ? b : a))
+      label.dataset.side = best.side
+      label.style.translate = `calc(-50% + ${best.dx}px) calc(-50% + ${best.dy}px)`
+      taken.push(best.rect)
+    }
+
+    this.tagTargets.filter((tag) => !tag.hidden).forEach((tag) => {
+      const stop = stops.find(({ node }) => node.dataset.mapX === tag.dataset.mapX && node.dataset.mapY === tag.dataset.mapY)
+      if (stop) settle(tag, TAG_SIDES, stop)
+    })
+    stops.filter((stop) => stop.crowd).forEach((stop) => settle(stop.crowd, CROWD_SIDES, stop))
+  }
+
+  // Reading a size forces a layout, and the island view places the trail on every frame.
+  sizeOf(element) {
+    this.sizes ||= new Map()
+    let size = this.sizes.get(element)
+    if (!size) {
+      size = { w: element.offsetWidth, h: element.offsetHeight }
+      if (size.w) this.sizes.set(element, size)
+    }
+    return size
   }
 
   get shownPath() {
