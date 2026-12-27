@@ -5,6 +5,9 @@ module Hcb
   # HCB has no idempotency key, so a request without a clear answer is checked against HCB's records and never just resent.
   class Payment
     CLOCK_SKEW = 1.minute
+    RETRY_FOR = 1.hour
+    # 401: refreshing HCB's token in one job revokes the token that another job is using.
+    RETRIED_STATUSES = [ 401, 429 ].freeze
 
     def initialize(payout)
       @payout = payout
@@ -42,7 +45,8 @@ module Hcb
     end
 
     def wait(message)
-      payout.update_columns(error: message, updated_at: Time.current)
+      # Another job may have sent the payout during the request.
+      CardGrantPayout.where(id: payout.id, status: payout.status).update_all(error: message, updated_at: Time.current)
       false
     end
 
@@ -90,7 +94,7 @@ module Hcb
       remote = open_remote_grant
       remote ? top_up(remote) : create
     rescue Refused => e
-      e.status == 429 ? unclaim(e.message) : fail!(e.message)
+      e.status.in?(RETRIED_STATUSES) ? unclaim(e.message) : fail!(e.message)
     rescue NotConnected, Unavailable => e
       # Once HCB was asked, the payout stays "sending" until check_unanswered reads what HCB did.
       unclaim(e.message) unless @requested
@@ -174,7 +178,7 @@ module Hcb
     def check_top_up
       now = Integer(client.card_grant(grant.hcb_id).fetch("amount_cents"))
       case now
-      when payout.amount_before_cents then unclaim(nil)
+      when payout.amount_before_cents then not_paid
       when payout.amount_before_cents + payout.amount_cents then sent!(topped_up: true)
       else unclear!("The grant's total on HCB is #{CardGrant.dollars(now)}, which doesn't match this payment.")
       end
@@ -183,10 +187,15 @@ module Hcb
     def check_create
       matches = client.card_grants.select { created_by_this_payout?(it) }
       case matches.size
-      when 0 then unclaim(nil)
+      when 0 then not_paid
       when 1 then adopt(matches.first)
       else unclear!("HCB has #{matches.size} grants that match this payment.")
       end
+    end
+
+    def not_paid
+      message = "HCB didn't process the payment."
+      payout.created_at < RETRY_FOR.ago ? fail!(message) : unclaim(message)
     end
 
     def created_by_this_payout?(remote)

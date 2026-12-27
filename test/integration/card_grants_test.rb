@@ -165,6 +165,50 @@ class CardGrantsTest < ActionDispatch::IntegrationTest
     assert_equal 2_500, @hcb.paid_cents
   end
 
+  test "admins hear about a payment that HCB keeps failing to process" do
+    stub_request(:post, "#{FakeHcb::BASE}/organizations/ysws-voyage/card_grants").to_return(status: 500)
+    order = order!(buyer(hackatime_token_expires_at: 1.day.from_now))
+    8.times do
+      travel 11.minutes
+      sweep
+    end
+    assert order.card_grant_payout.reload.failed?
+    assert_equal "HCB didn't process the payment.", order.card_grant_payout.error
+    assert_equal 1, @admin.notifications.where("title LIKE '%wasn''t sent%'").count
+  end
+
+  test "a payment refused because another job refreshed the token is sent again" do
+    url = "#{FakeHcb::BASE}/organizations/ysws-voyage/card_grants"
+    revoked = stub_request(:post, url).to_return(status: 401, body: { error: "invalid_auth" }.to_json,
+                                                 headers: FakeHcb::JSON_HEADERS)
+    order = order!(buyer)
+    assert order.card_grant_payout.pending?
+    remove_request_stub(revoked)
+    sweep
+    assert order.reload.fulfilled?
+    assert_equal 2_500, @hcb.paid_cents
+  end
+
+  test "sending a failed grant again holds it if the buyer has become risky" do
+    @hcb.balance_cents = 0
+    member = buyer
+    order = order!(member)
+    assert order.card_grant_payout.failed?
+    member.projects.sole.update!(integrity_trust_score: 4)
+
+    @hcb.balance_cents = 10_000
+    sign_in_as @admin
+    post send_card_grant_fulfilment_order_path(order)
+    run_jobs
+    assert order.reload.on_hold?
+    assert_match(/below 8/, order.hold_reason)
+    assert_equal 0, @hcb.paid_cents
+
+    post approve_fulfilment_order_path(order)
+    run_jobs
+    assert order.reload.fulfilled?
+  end
+
   test "an admin settles a top-up that HCB's total can't confirm" do
     member = buyer
     order!(member)

@@ -31,7 +31,6 @@ module CardGrantOrder
       return false unless card_grant? && approved? && !user.restriction_reason
       return false unless unclear ? card_grant_payout&.unclear? : card_grant_sendable?
 
-      update!(approved_by: actor)
       card_grant_payout&.queue_again!
       queue_card_grant_payout!
       AdminAction.record(actor: actor, target: self, action: "order.card_grant_requeued")
