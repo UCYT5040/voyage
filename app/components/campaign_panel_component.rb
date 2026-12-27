@@ -337,6 +337,13 @@ class CampaignPanelComponent < Ui::BaseComponent
 
   def address_missing? = !helpers.current_user&.address_on_file?
 
+  # Nil once a prize step has handed the item out, unless an earlier finish order still shows here.
+  def finish_item
+    return if enrollment && enrollment.reward_order_id.nil? && enrollment.reward_from_step?
+
+    campaign.reward_item
+  end
+
   def finish_state
     return :review if enrollment&.completed? && enrollment.reward_in_review?
     return :held if enrollment&.reward_held?

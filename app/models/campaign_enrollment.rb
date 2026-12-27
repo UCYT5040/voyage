@@ -155,7 +155,14 @@ class CampaignEnrollment < ApplicationRecord
     step_completions.where(campaign_step_id: earlier).maximum(:created_at) || started_at || created_at
   end
 
-  def reward_offered? = completed? && reward_paid?
+  def reward_offered? = completed? && reward_paid? && !reward_from_step?
+
+  # A prize step can hand out the campaign's reward item before the fraud check, and the member gets it only once.
+  def reward_from_step?
+    campaign.reward_item_id.present? &&
+      step_completions.joins(:campaign_step)
+                      .exists?(campaign_steps: { prize_item_id: campaign.reward_item_id })
+  end
 
   def reward_paid? = LedgerEntry.paid?(user: user, kind: :campaign_completed, source: campaign)
 

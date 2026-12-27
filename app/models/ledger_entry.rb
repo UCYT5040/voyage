@@ -73,8 +73,8 @@ class LedgerEntry < ApplicationRecord
     "circuit_streak_bonus" => 1
   }.freeze
 
-  # Not deduplicated: an admin paying the same person twice is two decisions.
-  REPEATABLE = %w[granted].freeze
+  # Not deduplicated: an admin paying the same person twice is two decisions, and each ship can earn its own quality gem.
+  REPEATABLE = %w[granted high_quality].freeze
   MAX_ADJUSTMENT = 500
 
   INTERNAL_KINDS = [].freeze

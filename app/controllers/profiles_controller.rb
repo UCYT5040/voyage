@@ -4,7 +4,8 @@
 class ProfilesController < ApplicationController
   include PublicProfiles
 
-  PROJECT_PREVIEW = 2
+  # .profile-preview in application.css shows as many of these as fit in one row, so its rules stop at the same number.
+  PROJECT_PREVIEW = 6
 
   throttle to: 120, within: 1.minute, with: -> { head :too_many_requests }
 
@@ -34,5 +35,6 @@ class ProfilesController < ApplicationController
                              .includes(author: { avatar_attachment: :blob }), per: 30, param: :notes_page)
     @mentioned = Mention.where(mentioner: @comments.to_a).includes(:mentionable)
                         .group_by(&:mentioner_id).transform_values { |rows| rows.map(&:mentionable).compact }
+    @reactions = Reactions.for(@comments.to_a, viewer: current_user)
   end
 end

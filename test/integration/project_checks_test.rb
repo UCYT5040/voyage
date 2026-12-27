@@ -232,7 +232,7 @@ class ProjectChecksTest < ActionDispatch::IntegrationTest
       project = create_project(user: create_user, checks_passed: false)
       stub_github_repo(REPO, readme: readme, paths: SOURCE)
       ProjectCheckRun.start!(project)
-      perform_enqueued_jobs
+      perform_project_checks
       project.check_runs.first.result_list.to_h { |r| [ r.key, r.status ] }.except("duplicate_repo")
     end
 
@@ -252,7 +252,7 @@ class ProjectChecksTest < ActionDispatch::IntegrationTest
        https://redirects.a-thing.example/].each do |demo|
       project = create_project(user: create_user, checks_passed: false, demo_url: demo)
       ProjectCheckRun.start!(project)
-      perform_enqueued_jobs
+      perform_project_checks
 
       results = project.check_runs.first.result_list.select { |r| r.key.in?(%w[demo_host_allowed demo_reachable]) }
       result = results.find(&:failed?)
@@ -369,17 +369,37 @@ class ProjectChecksTest < ActionDispatch::IntegrationTest
     Rails.application.config.youtube.api_key = nil
   end
 
-  test "a missing screenshot is a warning for software and blocks hardware" do
-    stub_github_repo(REPO, readme: GOOD_README.sub("![screenshot](docs/shot.png)", ""), paths: SOURCE)
+  test "a README with no screenshot, or only badges, blocks software and hardware" do
+    Doc.create!(title: "Writing a good README", slug: "writing-a-good-readme", heading: "Guides", published: true, body: "Text.")
+    badges = "[![build](https://github.com/maker/a-thing/actions/workflows/ci.yml/badge.svg)](https://a-thing.example/)\n" \
+             "<img src=\"https://img.shields.io/badge/python-3.12-blue\">"
+    stub_page("https://github.com/maker/a-thing/actions/workflows/ci.yml/badge.svg")
+    stub_page("https://img.shields.io/badge/python-3.12-blue")
     project = create_project(user: @owner, checks_passed: false)
     sign_in_as(@owner)
-    run_checks(project)
-    assert_select "input[name='project[acknowledged_checks][]'][value=readme_visual]"
+
+    [ "", badges ].each do |replacement|
+      stub_github_repo(REPO, readme: GOOD_README.sub("![screenshot](docs/shot.png)", replacement), paths: SOURCE)
+      run_checks(project, rerun: true)
+      assert_select "[role=alert]", text: /README has a screenshot or video/ do
+        assert_select "a[href=?][target=_blank]", doc_path("writing-a-good-readme"), text: "README guide"
+      end
+      post ship_project_path(project), params: { project: { used_tutorial: "false", acknowledged_checks: %w[readme_visual] } }
+      assert project.reload.draft?
+    end
+    save_artifact("readme_visual_blocked.html")
+
+    video = "https://github.com/user-attachments/assets/a880e0dd-b390-4ab0-8929-1c2b6294fae0"
+    stub_page(video)
+    [ "![screenshot](docs/shot.png)", "![screenshot][shot]\n\n[shot]: docs/shot.png", video ].each do |visual|
+      stub_github_repo(REPO, readme: GOOD_README.sub("![screenshot](docs/shot.png)", "#{badges}\n\n#{visual}"), paths: SOURCE)
+      run_checks(project, rerun: true)
+      assert_select "[role=alert]", { text: /README has a screenshot or video/, count: 0 }, "blocked with #{visual}"
+    end
     post ship_project_path(project), params: { project: { used_tutorial: "false" } }
-    assert project.reload.draft?
-    post ship_project_path(project), params: { project: { used_tutorial: "false", acknowledged_checks: %w[readme_visual] } }
     assert project.reload.submitted?, flash[:alert]
 
+    stub_github_repo(REPO, readme: GOOD_README.sub("![screenshot](docs/shot.png)", ""), paths: SOURCE)
     hardware = check_results(create_project(user: create_user, checks_passed: false, project_type: :hardware,
                                             platforms: []))
     assert hardware["readme_visual"].failed? && hardware["readme_visual"].hard?
@@ -631,14 +651,14 @@ class ProjectChecksTest < ActionDispatch::IntegrationTest
     get project_checks_path(project)
     assert_response :success
     post project_checks_path(project, rerun: (1 if rerun))
-    perform_enqueued_jobs
+    perform_project_checks
     get project_checks_path(project)
     assert_response :success
   end
 
   def check_results(project)
     ProjectCheckRun.start!(project)
-    perform_enqueued_jobs
+    perform_project_checks
     project.check_runs.newest_first.first.result_list.index_by(&:key)
   end
 

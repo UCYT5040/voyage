@@ -41,7 +41,7 @@ class PublicProfileTest < ActionDispatch::IntegrationTest
     get profile_path("bramric")
 
     assert_select ".profile__count", text: "1 approved"
-    assert_select "h3.ship-card__title", count: 2
+    assert_select "h3.ship-card__title", count: 3
     assert_select "a[href=?]", profile_projects_path("bramric"), text: "See all 3"
 
     get profile_projects_path("bramric")
@@ -53,7 +53,7 @@ class PublicProfileTest < ActionDispatch::IntegrationTest
     assert_select "h3.ship-card__title", count: 3
   end
 
-  test "the owner sees the next project card until two projects fill the preview" do
+  test "the owner sees the next project card until six projects fill the preview" do
     sign_in_as(@user)
     create_project(user: @user, title: "First")
 
@@ -62,10 +62,10 @@ class PublicProfileTest < ActionDispatch::IntegrationTest
     assert_select "#profile-projects a[href=?]", profile_projects_path("bramric"), text: "Projects"
     assert_select ".ship-card--next", count: 1
 
-    create_project(user: @user, title: "Second")
+    5.times { |n| create_project(user: @user, title: "Another #{n}") }
     get profile_path("bramric")
 
-    assert_select "h3.ship-card__title", count: 2
+    assert_select "h3.ship-card__title", count: 6
     assert_select ".ship-card--next", count: 0
 
     get profile_projects_path("bramric")

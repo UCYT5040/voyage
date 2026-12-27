@@ -143,8 +143,7 @@
       <% extra_scenes.each { |s| scene.(s, false) } %>
     </div>
 
-    <% if campaign.reward_item %>
-      <% item = campaign.reward_item %>
+    <% if (item = finish_item) %>
       <article class="campaign-scene__card campaign-scene__reward <%= "campaign-scene__card--ready" if finish_state == :pending %>"
                data-step-view-target="reward">
         <%= tag.div class: "campaign-scene__reward-head", tabindex: (0 if item.description.present?) do %>

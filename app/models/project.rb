@@ -276,9 +276,34 @@ class Project < ApplicationRecord
 
   def used_tutorial? = tutorial_links.any?
 
-  def reship_note
-    last = events.where(kind: %i[shipped reshipped]).reorder(:created_at, :id).last
-    last.body if last&.reshipped?
+  def latest_ship_event = events.where(kind: %i[shipped reshipped]).reorder(:created_at, :id).last
+
+  def ship_note = latest_ship_event&.body
+
+  def ship_note_editable?
+    return false unless submitted?
+
+    ship = latest_ship_event
+    ship.present? && events.where(kind: %i[approved rejected]).where("project_events.id > ?", ship.id).none?
+  end
+
+  # Returns the problem to show the owner, or nil once the note is saved.
+  def edit_ship_note(text)
+    text = text.to_s.strip
+    # Verdicts take the same lock, so a note can't change under a decision.
+    with_lock do
+      ship = latest_ship_event
+      if !ship_note_editable?
+        "You can't edit this note because a reviewer has already made a decision."
+      elsif ship.reshipped? && text.blank?
+        "Write what's new since your last ship."
+      elsif text.length > ProjectEvent::MAX_BODY_LENGTH
+        "Your note can't be longer than 5,000 characters."
+      elsif text != ship.body.to_s
+        ship.replace_ship_note!(text)
+        nil
+      end
+    end
   end
 
   TUTORIAL_FIELDS = { title: "Practice project",
@@ -362,7 +387,7 @@ class Project < ApplicationRecord
         save!(context: :ship)
         details = check_run ? { "check_run_id" => check_run.id, "acknowledged_checks" => acknowledged_checks } : nil
         events.create!(actor: actor, kind: kind, visibility: :shared, details: details,
-                       body: (summary.to_s.strip.presence if kind == :reshipped))
+                       body: summary.to_s.strip.presence)
         snapshot = ShipSnapshot.open!(self, at: shipped_at)
         check_run&.update!(ship_snapshot: snapshot)
         LedgerEntry.grant!(user: user, kind: kind, source: self)
@@ -406,6 +431,8 @@ class Project < ApplicationRecord
 
   def reviewed_seconds = hour_reviews.live.sum(:tracked_seconds)
   def reviewed_hours = hours(reviewed_seconds)
+
+  def unreviewed_seconds = [ tracked_seconds - reviewed_seconds, 0 ].max
 
   def last_hour_review = hour_reviews.newest_first.first
 
@@ -644,7 +671,7 @@ class Project < ApplicationRecord
     extra = Notices.standing_change(user) { released = grant_release!(override_by: override_by, &on_release) }
     return false if released.nil?
 
-    Notices.released(self, coins: released.sum(&:coins), gems: gems_released, extra: extra)
+    Notices.released(self, coins: released.sum(&:coins), gems: released.sum(&:gems), extra: extra)
     Notification.reward_released!(self)
     Circuits::Settle.for_project(self)
     true
@@ -1175,11 +1202,6 @@ class Project < ApplicationRecord
 
     lines << "Adjusted from #{review.computed_hours}h: #{review.justification}" if review.adjusted?
     lines.join(" ")
-  end
-
-  def gems_released
-    LedgerEntry.where(user: user, kind: [ :high_quality, :quality_reversed ], source: self)
-               .sum(:gems)
   end
 
   # A round's grants are paid at its release, which is never before its approval, so `since` is the approval time.

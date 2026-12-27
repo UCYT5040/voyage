@@ -54,13 +54,15 @@ module Quests
       done: ->(user) { LedgerEntry.where(user: user, kind: :shipped).count }
     ),
     Task.new(
-      key: "revise_one", name: "Reship a rejected project",
-      line: "Fix a rejected project and ship it again.",
+      key: "revise_one", name: "Reship a project",
+      line: "Improve a project you've shipped, then ship it again!",
       glyph: "⟲", xp: 5, target: 1,
       airtable_field: "voyageReshipped",
       done: ->(user) { LedgerEntry.where(user: user, kind: :reshipped).count },
       at: first_entry_at(:reshipped),
-      available: ->(user) { user.projects.real.rejected.exists? || LedgerEntry.where(user: user, kind: :reshipped).exists? }
+      available: lambda { |user|
+        user.projects.real.not_draft.any?(&:shippable?) || LedgerEntry.where(user: user, kind: :reshipped).exists?
+      }
     )
   ].freeze
 
