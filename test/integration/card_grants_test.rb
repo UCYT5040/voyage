@@ -464,12 +464,16 @@ class CardGrantsTest < ActionDispatch::IntegrationTest
     File.write(file, <<~CSV)
       item_id,name,amount,merchant_ids,pre_authorization_required
       #{steam.id},#{steam.name},15.00,0555 666,false
-      #{laptop.id},#{laptop.name},100,,true
+      #{laptop.id},#{laptop.name},100,,TRUE
     CSV
     capture_io { Rake::Task["card_grants:save"].execute(Rake::TaskArguments.new([ :path ], [ file.to_s ])) }
     assert_equal [ 1_500, %w[0555 666], false ], [ steam.reload.card_grant_cents, steam.merchant_ids, steam.pre_authorization_required? ]
     assert_equal [ 10_000, [], true ], [ laptop.reload.card_grant_cents, laptop.merchant_ids, laptop.pre_authorization_required? ]
     assert_equal 1, steam.shop_item_versions.count
+
+    File.write(file, "item_id,name,amount,merchant_ids\n#{laptop.id},#{laptop.name},90,777\n")
+    capture_io { Rake::Task["card_grants:save"].execute(Rake::TaskArguments.new([ :path ], [ file.to_s ])) }
+    assert_equal [ 9_000, %w[777], true ], [ laptop.reload.card_grant_cents, laptop.merchant_ids, laptop.pre_authorization_required? ]
   ensure
     FileUtils.rm_f(file) if file
   end

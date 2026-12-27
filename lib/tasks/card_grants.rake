@@ -28,16 +28,17 @@ namespace :card_grants do
   task :save, [ :path ] => :environment do |_task, args|
     abort "Pass the CSV: bin/rails \"card_grants:save[/path/to.csv]\"" unless args[:path].present? && File.file?(args[:path])
 
+    pre_authorization = ->(row) { row["pre_authorization_required"].to_s.strip.casecmp?("true") }
     rows = CSV.read(args[:path], headers: true).select do |row|
-      row["amount"].present? && (row["merchant_ids"].present? || row["pre_authorization_required"] == "true")
+      row["amount"].present? && (row["merchant_ids"].present? || pre_authorization.(row))
     end
     ShopItem.transaction do
       rows.each do |row|
         item = ShopItem.live.find(row.fetch("item_id"))
         abort "Item #{item.id} is now called \"#{item.name}\". Print the amounts again." if item.name != row["name"]
 
-        item.update!(card_grant_amount: row["amount"], merchant_ids_text: row["merchant_ids"],
-                     pre_authorization_required: row["pre_authorization_required"] == "true")
+        item.pre_authorization_required = pre_authorization.(row) if row.key?("pre_authorization_required")
+        item.update!(card_grant_amount: row["amount"], merchant_ids_text: row["merchant_ids"])
         item.record_version!(actor: nil, diff: item.tracked_changes)
         puts "#{item.name}: #{CardGrant.dollars(item.card_grant_cents)}, #{item.merchant_ids.size} merchant IDs, " \
              "pre-authorization #{item.pre_authorization_required? ? 'required' : 'not required'}"
