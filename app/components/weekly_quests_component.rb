@@ -13,6 +13,9 @@ class WeeklyQuestsComponent < Ui::BaseComponent
 
   def hours?(task) = task.key == "weekly_hours"
 
+  # Without a linked project, Streaks::Backfill fetches nothing.
+  def refreshable? = @user.hackatime_connected? && Streaks::Backfill.project_names(@user).any?
+
   # Whole hours would hide up to 59 minutes, which reads as missing time next to the circuit's total.
   def progress(task)
     return "#{task.counted} of #{task.target}" unless hours?(task)
