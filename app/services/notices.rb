@@ -229,8 +229,8 @@ module Notices
 
     def card_grant_sent(order, topped_up:)
       template, title =
-        if topped_up then [ :card_grant_topped_up, "We added money to your #{order.item_name} card grant" ]
-        else [ :card_grant_ready, "Your card grant for #{order.item_name} is ready" ]
+        if topped_up then [ :card_grant_topped_up, "We added money to your #{order.item_name}" ]
+        else [ :card_grant_ready, "We've set up your #{order.item_name}" ]
         end
       bell(order.user, :delivery, order, title, nil, routes.shop_order_path(order))
       Notice.deliver(user: order.user, category: :shop, template: template,

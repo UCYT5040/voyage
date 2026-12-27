@@ -54,6 +54,11 @@ class CardGrantsTest < ActionDispatch::IntegrationTest
     run_jobs
   end
 
+  def slack_dms
+    FileUtils.mkdir_p(Rails.root.join("tmp/screenshots"))
+    enqueued_jobs.select { it["job_class"] == "SlackDmJob" }.map { JSON.generate(it["arguments"].first["blocks"]) }
+  end
+
   def save_page(name)
     FileUtils.mkdir_p(Rails.root.join("tmp/screenshots"))
     File.write(Rails.root.join("tmp/screenshots/#{name}.html"), response.body)
@@ -70,7 +75,10 @@ class CardGrantsTest < ActionDispatch::IntegrationTest
     assert sent["purpose"].end_with?("(##{@item.id})")
     assert_match(/For switches and keycaps\..*Voyage reward for Mechanical Keyboard Parts Grant.*receipt/m, sent["instructions"])
     assert_equal MERCHANTS.join(","), sent["merchant_lock"]
-    assert_equal "Your card grant for #{@item.name} is ready", member.notifications.last.title
+    assert_equal "We've set up your #{@item.name}", member.notifications.last.title
+    dm = slack_dms.last
+    [ sent["instructions"], sent["invite_message"], dm ].each { assert_not_includes it, CardGrant::PRE_AUTHORIZATION }
+    assert_includes dm, "is ready"
 
     @item.update!(name: "Keyboard Fund", description: "New words.", card_grant_amount: "30")
     second = order!(member)
@@ -336,6 +344,10 @@ class CardGrantsTest < ActionDispatch::IntegrationTest
     assert order!(member).fulfilled?
     _, _, sent = @hcb.writes.sole
     assert_equal [ "", true ], sent.values_at("merchant_lock", "pre_authorization_required")
+    dm = slack_dms.last
+    [ sent["instructions"], sent["invite_message"], dm ].each { assert_includes it, CardGrant::PRE_AUTHORIZATION }
+    assert_includes dm, "needs HCB's approval"
+    File.write(Rails.root.join("tmp/screenshots/card_grant_pre_authorization_dm.json"), dm)
     assert_nil @admin.notifications.find_by("title LIKE '%spending limit%'")
 
     assert order!(member).fulfilled?
