@@ -129,6 +129,24 @@ class ReviewOutcomeMessagesTest < ActionDispatch::IntegrationTest
     assert_no_match(/gem/i, second)
   end
 
+  test "each high quality ship of one project pays its own gem, and a failed check takes back only the last" do
+    gems = @user.gems
+    2.times do |ship|
+      assert @project.reload.ship!(actor: @user.reload) if ship.positive?
+      record_ship_hours(@project, seconds: 10 * 3600)
+      hold_for_integrity
+      approve(high_quality: "1")
+      sent = messages_from { @project.reload.record_integrity!(passed: true) }.pluck(:text).grep(/Coins awarded/).sole
+      save("released-high-quality-ship-#{ship + 1}", sent)
+
+      assert_match(/Gems for high quality work\*\n💎 1$/, sent)
+      assert_equal gems + ship + 1, @user.reload.gems
+    end
+
+    @project.reload.record_integrity!(passed: false)
+    assert_equal gems + 1, @user.reload.gems
+  end
+
   test "a failed check before the reward is paid sends one message without the fraud service's words" do
     hold_for_integrity
     approve
