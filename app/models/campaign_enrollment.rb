@@ -125,7 +125,8 @@ class CampaignEnrollment < ApplicationRecord
            .or(actions.where(subject_type: "HourReview", subject_id: HourReview.live.select(:id)))
   end
 
-  # Mirrors Circuit#recount_streak!: pending weeks are skipped, and so are weeks that ended during a pause.
+  # Unlike Circuit#recount_streak!, a pending week counts: everyone logged the hours, so the step doesn't wait on
+  # review. Weeks that ended during a pause are skipped.
   def circuit_streak_on(step)
     opened_at = step_opened_at(step)
     weeks = CircuitWeek.ended
@@ -141,11 +142,9 @@ class CampaignEnrollment < ApplicationRecord
       break if expected && starts_on != expected
 
       expected = starts_on - 7
-      if same_week.any? { it.completed? && it.members.count(&:counted?) >= step.min_members }
-        streak += 1
-      elsif same_week.none?(&:pending?)
-        break
-      end
+      break if same_week.none? { !it.missed? && it.members.count(&:counted?) >= step.min_members }
+
+      streak += 1
     end
     streak
   end
