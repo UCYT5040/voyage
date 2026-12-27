@@ -14,7 +14,7 @@ class Circuit < ApplicationRecord
   CODE_LENGTH = 6
 
   has_many :memberships, class_name: "CircuitMembership", dependent: :destroy
-  has_many :active_memberships, -> { active.order(:joined_at) }, class_name: "CircuitMembership",
+  has_many :active_memberships, -> { active.order(:joined_at, :id) }, class_name: "CircuitMembership",
            inverse_of: :circuit
   has_many :members, through: :active_memberships, source: :user
   has_many :invitations, class_name: "CircuitInvitation", dependent: :destroy
@@ -91,7 +91,17 @@ class Circuit < ApplicationRecord
 
   def sole_member?(user) = member?(user) && active_memberships.size == 1
 
+  def leader?(user) = user.present? && active_memberships.first&.user_id == user.id
+
   def seats_left = [ MAX_SIZE - active_memberships.size, 0 ].max
+
+  def rename!(name, by:)
+    with_lock do
+      raise Refused, "Only the leader can rename this circuit." unless leader?(by)
+
+      update!(name: name)
+    end
+  end
 
   def admit!(user)
     raise Refused, "This circuit has dissolved." if dissolved?

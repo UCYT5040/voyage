@@ -56,7 +56,17 @@
              id="circuit-panel-<%= name %>" aria-labelledby="circuit-tab-<%= name %>" hidden>
       <%= render "circuits/#{name}" %>
       <% if name == (forming ? "invite" : "members") %>
-        <div class="mt-3 flex justify-end">
+        <div class="mt-3 flex flex-wrap items-start justify-end gap-2">
+          <% if @circuit.leader?(current_user) %>
+            <details class="mr-auto min-w-0 open:w-full">
+              <summary class="cursor-pointer text-xs font-semibold text-ink-700 hover:text-ink-900 focus-visible:text-ink-900">Rename circuit</summary>
+              <%= form_with url: circuit_path, method: :patch, class: "mt-2 flex items-center gap-2" do %>
+                <%= render Ui::InputComponent.new(name: "circuit[name]", id: "circuit_name", value: @circuit.name,
+                      required: true, maxlength: 60, class: "min-w-0 flex-1", aria: { label: "Circuit name" }) %>
+                <%= render Ui::ButtonComponent.new(:primary, size: :sm, type: :submit, label: "Rename") %>
+              <% end %>
+            </details>
+          <% end %>
           <% if @circuit.sole_member?(current_user) %>
             <%= button_to "Delete circuit", circuit_path, method: :delete, class: "circuit-page__leave",
                   form: { data: { turbo_confirm: "Delete #{@circuit.name}? You're the only member. Its open invitations are deleted too." } } %>

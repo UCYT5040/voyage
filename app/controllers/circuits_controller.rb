@@ -4,6 +4,7 @@ class CircuitsController < ApplicationController
   include CurrentCircuit
 
   throttle to: 10, within: 1.minute, only: :join, by: -> { current_user.id }, with: -> { throttled_form }
+  throttle to: 10, within: 1.minute, only: :update, name: "rename", by: -> { current_user.id }, with: -> { throttled_form }
 
   # Notifications and older links still point at /circuit; the page itself lives in the journal on /home.
   def show
@@ -25,6 +26,18 @@ class CircuitsController < ApplicationController
     redirect_to circuit_page_path, notice: "You're in #{circuit.name}. #{Circuit.needed_line(CircuitWeek.days_left_now, settings)}"
   rescue Circuit::Refused => e
     redirect_to circuit_page_path, alert: e.message
+  end
+
+  def update
+    circuit = current_user.circuit
+    return redirect_to circuit_page_path, alert: "You're not in a circuit." if circuit.nil?
+
+    circuit.rename!(params.dig(:circuit, :name).to_s.strip, by: current_user)
+    redirect_to circuit_page_path, notice: "Renamed your circuit to #{circuit.name}."
+  rescue Circuit::Refused => e
+    redirect_to circuit_page_path, alert: e.message
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to circuit_page_path, alert: e.record.errors.full_messages.to_sentence
   end
 
   def destroy

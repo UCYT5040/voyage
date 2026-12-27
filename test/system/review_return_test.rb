@@ -16,7 +16,7 @@ class ReviewReturnSystemTest < ApplicationSystemTestCase
 
     visit review_project_path(project)
     assert_text "Say which commits you checked."
-    assert_field "Corrected justification", with: "Built a thing."
+    assert_field "Technical features", with: "Built a thing."
     screenshot "review_return_form"
   end
 end
