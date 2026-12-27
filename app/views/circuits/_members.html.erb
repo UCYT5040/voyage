@@ -4,7 +4,7 @@
       <%= image_tag member.user.portrait_url, alt: "", loading: "lazy", class: "avatar h-7 w-7 shrink-0" %>
       <div class="min-w-0 flex-1 leading-tight">
         <p class="truncate text-sm font-semibold"><%= user_link(member.user) %></p>
-        <p class="text-xs text-ink-500"><%= circuit_hours_line(member, @threshold_hours) %></p>
+        <p class="text-xs text-ink-500"><%= "Leader · " if @circuit.leader?(member.user) %><%= circuit_hours_line(member, @threshold_hours) %></p>
       </div>
       <% if @inactive_ids.include?(member.user_id) && member.user_id != current_user.id %>
         <%= render Ui::ButtonComponent.new(:secondary, size: :sm, label: "Bon voyage",

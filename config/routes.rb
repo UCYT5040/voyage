@@ -160,7 +160,7 @@ Rails.application.routes.draw do
   post "tbh/prestige", to: "tbh#prestige", as: :tbh_prestige
   resource :leaderboards, only: :show
 
-  resource :circuit, only: %i[show create destroy], controller: "circuits" do
+  resource :circuit, only: %i[show create update destroy], controller: "circuits" do
     post :join
     resources :nudges, only: :create, controller: "circuit_nudges"
     resources :removals, only: :create, controller: "circuit_removals"
