@@ -5,7 +5,6 @@ module Hcb
   # HCB has no idempotency key, so a request without a clear answer is checked against HCB's records and never just resent.
   class Payment
     CLOCK_SKEW = 1.minute
-    RETRY_FOR = 1.hour
     # 401: refreshing HCB's token in one job revokes the token that another job is using.
     RETRIED_STATUSES = [ 401, 429 ].freeze
 
@@ -195,7 +194,7 @@ module Hcb
 
     def not_paid
       message = "HCB didn't process the payment."
-      payout.created_at < RETRY_FOR.ago ? fail!(message) : unclaim(message)
+      payout.created_at < CardGrantPayout::LATE_AFTER.ago ? fail!(message) : unclaim(message)
     end
 
     def created_by_this_payout?(remote)

@@ -353,6 +353,40 @@ class CardGrantsTest < ActionDispatch::IntegrationTest
     assert_empty @hcb.writes
   end
 
+  test "admins hear once a day about card grants that have waited over an hour" do
+    waiting = @admin.notifications.where(title: "Card grants have been waiting over an hour")
+    trust(nil, status: 503)
+    first, second = Array.new(2) { order!(buyer(hackatime_token_expires_at: 1.month.from_now)) }
+    travel 50.minutes
+    sweep
+    assert_equal 0, waiting.count
+
+    3.times do
+      travel 11.minutes
+      sweep
+    end
+    assert_equal 1, waiting.count
+    assert_match(/Hackatime didn't answer/, waiting.first.body)
+    assert_equal fulfilment_order_path(first), waiting.first.path
+    travel 25.hours
+    sweep
+    assert_equal 2, waiting.count
+
+    trust("blue")
+    sweep
+    assert first.reload.fulfilled? && second.reload.fulfilled?
+    travel 25.hours
+    sweep
+    assert_equal 2, waiting.count
+
+    HcbConnection.delete_all
+    order!(buyer(hackatime_token_expires_at: 1.month.from_now))
+    travel 61.minutes
+    sweep
+    assert_equal 3, waiting.count
+    assert_equal "HCB isn't connected.", waiting.order(:id).last.body
+  end
+
   test "a payout HCB refuses for lack of money tells admins and can be sent again" do
     @hcb.balance_cents = 100
     order = order!(buyer)

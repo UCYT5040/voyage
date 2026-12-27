@@ -9,9 +9,12 @@ class CardGrantPayout < ApplicationRecord
   enum :status, { pending: 0, sending: 1, sent: 2, failed: 3, unclear: 4 }, validate: true
 
   STALE_AFTER = 5.minutes
+  LATE_AFTER = 1.hour
 
   scope :unconfirmed, -> { where(status: %i[sending unclear]) }
   scope :stale, -> { sending.where("COALESCE(requested_at, claimed_at) < ?", STALE_AFTER.ago) }
+  # A payout without an error is waiting for another payout to the same grant.
+  scope :late, -> { where(status: %i[pending sending]).where.not(error: nil).where(created_at: ...LATE_AFTER.ago) }
 
   def unconfirmed? = sending? || unclear?
 

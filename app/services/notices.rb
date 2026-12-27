@@ -253,6 +253,14 @@ module Notices
       card_grant_admins(order, "The card grant for order ##{order.id} is missing a spending limit", error)
     end
 
+    # Sent once for all waiting payouts, then daily while they wait.
+    def card_grants_waiting(oldest)
+      title = "Card grants have been waiting over an hour"
+      return if Notification.exists?(title: title, created_at: [ oldest.created_at, 1.day.ago ].max..)
+
+      card_grant_admins(oldest.shop_order, title, oldest.error)
+    end
+
     def hcb_disconnected
       User.admins.in_good_standing.find_each do |admin|
         bell(admin, :delivery, nil, "HCB isn't connected", "Card grants wait until an admin reconnects it.",
