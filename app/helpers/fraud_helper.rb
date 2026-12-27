@@ -6,7 +6,8 @@ module FraudHelper
     id = project.user.hackatime_user_id.presence
     return nil if id.blank?
 
-    names = project.hackatime_links.map(&:hackatime_project_name)
+    # Telescreen splits `p` on commas, then turns `%2C` inside each name back into a comma.
+    names = project.hackatime_links.map { |link| link.hackatime_project_name.gsub(",", "%2C") }
     query = { u: id, p: names.join(","), d: telescreen_range(from, to) }.compact_blank
 
     "#{Rails.application.config.fraud.telescreen_url}/workbench/hackatime/overview?#{query.to_query}"
@@ -48,6 +49,8 @@ module FraudHelper
     elsif run.errored? || run.stalled? then [ "Checks didn't finish", :red ]
     elsif run.hard_failures.any? then [ "#{pluralize(run.hard_failures.size, 'check')} failed", :red ]
     elsif run.soft_failures.any? then [ pluralize(run.soft_failures.size, "warning"), :gold ]
+    elsif run.reviewer_checks_running? then [ "Checks running", :neutral ]
+    elsif run.reviewer_checks_unfinished? then [ "Checks didn't finish", :red ]
     else [ "Checks passed", :green ]
     end
   end

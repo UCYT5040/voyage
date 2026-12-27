@@ -35,6 +35,7 @@ module ProjectChecks
 
       :repo_url if key == "repo_public"
     end
+    def readme? = key.start_with?("readme_")
   end
 
   NOT_APPLICABLE_KEYS = %w[hardware_pcb hardware_firmware release_present].freeze
@@ -69,6 +70,7 @@ module ProjectChecks
     "commit_history" => "Commit history",
     "fork_of" => "Fork",
     "duplicate_repo" => "Same repository on another project",
+    "shipped_elsewhere" => "Shipped to another program",
     "committed_binaries" => "Executables committed to the repository",
     "contributors" => "Other contributors"
   }.freeze

@@ -103,6 +103,7 @@ class User < ApplicationRecord
              HACKATIME_BANNED_LEVEL)
   }
   scope :publicly_visible, -> { in_good_standing.where.not(username: nil) }
+  scope :on_leaderboards, -> { publicly_visible.where(leaderboard_hidden: false).where.not(role: :super_admin) }
 
   TUTORIAL_ITEM_IDS_SQL = "SELECT shop_items.id FROM shop_items WHERE shop_items.tutorial_reward"
 
@@ -112,7 +113,7 @@ class User < ApplicationRecord
     available = sanitize_sql_array([ <<~SQL.squish, { returned: returned, tutorial: ShopItem::TUTORIAL_PRICE } ])
       ((SELECT COALESCE(SUM(ledger_entries.coins), 0) FROM ledger_entries WHERE ledger_entries.user_id = users.id)
       - (SELECT COALESCE(SUM(shop_orders.total_coins), 0) FROM shop_orders
-         WHERE shop_orders.user_id = users.id AND shop_orders.status NOT IN (:returned)
+         WHERE shop_orders.user_id = users.id AND (shop_orders.status NOT IN (:returned) OR shop_orders.coins_kept)
            AND shop_orders.shop_item_id NOT IN (#{TUTORIAL_ITEM_IDS_SQL}))
       - CASE WHEN users.tutorial_reward_declined_at IS NOT NULL OR EXISTS (
           SELECT 1 FROM shop_orders WHERE shop_orders.user_id = users.id
@@ -759,6 +760,14 @@ class User < ApplicationRecord
 
   def keep_notification_kinds!(wanted)
     update!(muted_notification_kinds: Notification::MUTABLE_KINDS.keys - Array(wanted).map(&:to_s))
+  end
+
+  def hidden_from_leaderboards? = leaderboard_hidden? || super_admin?
+
+  def show_on_leaderboards!(shown)
+    update!(leaderboard_hidden: !shown)
+    Leaderboard.expire
+    TbhGame.expire_leaderboard
   end
 
   # Failing any check here is a 404, not a refusal, so this can't be used to enumerate accounts.

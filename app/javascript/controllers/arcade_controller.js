@@ -27,7 +27,7 @@ const UNPAID = "Daily limit for this game reached, no shells"
 
 export default class extends Controller {
   static targets = ["panel", "list", "tile", "game", "intro", "start", "restart", "stage", "board", "confirm", "toast",
-                    "balance"]
+                    "earned"]
   static values = { startUrl: String, runUrl: String, stepUrl: String, finishUrl: String }
 
   connect() {
@@ -224,14 +224,20 @@ export default class extends Controller {
     if (response === null || response.status >= 500) {
       response = await this.post(this.finishUrlValue, body)
       // A 409 here means the first attempt was saved and only its reply was lost.
-      if (response?.status === 409) return
+      if (response?.status === 409) return this.dispatch("counted")
     }
     if (!response?.ok) return this.toast("Not saved")
 
-    const { best, outcome, shells, shell_balance: balance, shells_left_this_week: left } = await response.json()
+    const { best, outcome, shells, shell_balance: balance, shells_earned_this_week: earned,
+            shells_left_this_week: left, campaign_progress: counted } = await response.json()
+    if (counted) this.dispatch("counted")
     if (best) this.showBest(run.game, run.variant, best.score)
     if (outcome) this.countOutcome(run.game, outcome)
-    if (balance !== undefined && this.hasBalanceTarget) this.balanceTarget.textContent = balance.toLocaleString("en-US")
+    if (balance !== undefined) {
+      // The top bar shows the balance too, outside this controller's element.
+      document.querySelectorAll("[data-shell-balance]").forEach((count) => { count.textContent = balance.toLocaleString("en-US") })
+      if (this.hasEarnedTarget) this.earnedTarget.textContent = earned
+    }
     if (shells > 0) this.toast(`+${shells} silver ${shells === 1 ? "shell" : "shells"}`, "success")
     else if (left === 0) this.toast("Weekly shell limit reached", "info")
   }
