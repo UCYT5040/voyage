@@ -35,10 +35,14 @@ class CardGrantsSystemTest < ApplicationSystemTestCase
     fill_in "Amount (USD)", with: "25.00"
     scroll_to find_field("Merchant IDs"), align: :center
     screenshot "card_grant_item_form"
-    fill_in "Merchant IDs", with: "445101234567\n9876543210"
+    fill_in "Merchant IDs", with: Array.new(185) { format("%015d", it * 7_919) }.join("\n")
+    check "Require pre-authorization"
     click_button "Save", match: :first
     assert_text "Item updated."
     assert_text "$25.00"
+    screenshot "card_grant_item_long_list"
+    visit versions_admin_shop_item_path(@item)
+    screenshot "card_grant_item_versions"
 
     buyer = create_veteran(address_line_1: "1 Crossroads Way", country: "US", hackatime_user_id: "7",
                            hackatime_access_token: "tok", hackatime_token_expires_at: 1.hour.from_now)

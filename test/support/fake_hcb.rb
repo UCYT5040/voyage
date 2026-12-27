@@ -6,7 +6,7 @@ class FakeHcb
   BASE = "https://hcb.hackclub.com/api/v4"
 
   attr_reader :grants, :writes, :refreshes
-  attr_accessor :balance_cents, :lose_answers, :keep_merchant_lock, :refresh_answer, :list_status
+  attr_accessor :balance_cents, :lose_answers, :keep_merchant_lock, :keep_pre_authorization, :refresh_answer, :list_status
 
   def initialize(test)
     @grants = []
@@ -14,6 +14,7 @@ class FakeHcb
     @refreshes = []
     @balance_cents = 1_000_000
     @keep_merchant_lock = true
+    @keep_pre_authorization = true
     @list_status = 200
     path = %r{\A#{Regexp.escape(BASE)}/}
     test.stub_request(:any, path).to_return { |request| answer(request) }
@@ -55,6 +56,7 @@ class FakeHcb
     self.balance_cents -= body["amount_cents"]
     grants << { "id" => "cdg_#{SecureRandom.alphanumeric(6)}", "created_at" => Time.current.iso8601(3),
                 "amount_cents" => body["amount_cents"], "merchant_lock" => lock(body), "purpose" => body["purpose"],
+                "pre_authorization_required" => keep_pre_authorization && body["pre_authorization_required"] == true,
                 "email" => body["email"].strip.downcase, "status" => "active" }
     written(json(201, grants.last))
   end

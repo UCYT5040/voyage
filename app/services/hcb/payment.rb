@@ -82,7 +82,9 @@ module Hcb
     end
 
     def send_money
-      return fail!("The item has no merchant IDs. Add them, then send again.") if item.merchant_ids.empty?
+      unless item.card_grant_restricted?
+        return fail!("The item has no merchant IDs or pre-authorization. Add one, then send again.")
+      end
 
       @client = Client.new
       remote = open_remote_grant
@@ -94,12 +96,13 @@ module Hcb
       unclaim(e.message) unless @requested
     end
 
-    # Nil when a new grant is needed: there's none yet, or HCB cancelled or expired it.
+    # Nil when a new grant is needed: there's none yet, HCB cancelled or expired it, or it lacks pre-authorization,
+    # which HCB only sets when a grant is created.
     def open_remote_grant
       return unless grant.hcb_id
 
       remote = client.card_grant(grant.hcb_id)
-      return remote if remote["status"] == "active"
+      return remote if remote["status"] == "active" && pre_authorization_matches?(remote)
 
       while_claimed do
         grant.update!(closed_at: Time.current)
@@ -116,13 +119,17 @@ module Hcb
                                         purpose: CardGrant.purpose_for(item),
                                         instructions: CardGrant.instructions_for(item),
                                         invite_message: CardGrant.invite_message_for(item),
-                                        merchant_ids: item.merchant_ids)
+                                        merchant_ids: item.merchant_ids,
+                                        pre_authorization_required: item.pre_authorization_required?)
       adopt(remote)
     end
 
     def adopt(remote)
-      warning = "HCB didn't save the merchant IDs on this grant. Check it on HCB now." unless merchants_match?(remote)
-      sent!(topped_up: false, hcb_id: remote.fetch("id"), warning: warning)
+      warnings = [
+        ("HCB didn't save the merchant IDs on this grant. Check it on HCB now." unless merchants_match?(remote)),
+        ("HCB didn't turn on pre-authorization for this grant. Check it on HCB now." unless pre_authorization_matches?(remote))
+      ].compact
+      sent!(topped_up: false, hcb_id: remote.fetch("id"), warning: warnings.join(" ").presence)
     end
 
     def top_up(remote)
@@ -138,6 +145,10 @@ module Hcb
 
     def merchants_match?(remote)
       Array(remote["merchant_lock"]).flat_map { it.to_s.split(",") }.map(&:strip).sort == item.merchant_ids.sort
+    end
+
+    def pre_authorization_matches?(remote)
+      !item.pre_authorization_required? || remote["pre_authorization_required"] == true
     end
 
     # False when another job took the payout over while this one was stalled.

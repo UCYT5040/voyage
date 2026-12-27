@@ -1027,6 +1027,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_010100) do
     t.datetime "updated_at", null: false
     t.integer "card_grant_cents"
     t.string "merchant_ids", default: [], null: false, array: true
+    t.boolean "pre_authorization_required", default: false, null: false
     t.index ["deleted_at"], name: "index_shop_items_on_deleted_at", where: "(deleted_at IS NOT NULL)"
     t.index ["featured"], name: "index_shop_items_on_featured", where: "featured"
   end

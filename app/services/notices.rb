@@ -250,7 +250,7 @@ module Notices
     end
 
     def card_grant_not_locked(order, error)
-      card_grant_admins(order, "The card grant for order ##{order.id} can be spent anywhere", error)
+      card_grant_admins(order, "The card grant for order ##{order.id} is missing a spending limit", error)
     end
 
     def hcb_disconnected

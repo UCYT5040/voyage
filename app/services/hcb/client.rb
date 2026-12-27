@@ -36,10 +36,12 @@ module Hcb
     def card_grant(id) = call(:get, grant_path(id))
 
     # merchant_lock is one comma-separated string; HCB drops a JSON array.
-    def create_card_grant(amount_cents:, email:, purpose:, instructions:, invite_message:, merchant_ids:)
+    def create_card_grant(amount_cents:, email:, purpose:, instructions:, invite_message:, merchant_ids:,
+                          pre_authorization_required:)
       call(:post, organization_grants_path,
            { amount_cents: amount_cents, email: email, purpose: purpose, instructions: instructions,
-             invite_message: invite_message, merchant_lock: merchant_ids.join(",") })
+             invite_message: invite_message, merchant_lock: merchant_ids.join(","),
+             pre_authorization_required: pre_authorization_required })
     end
 
     def update_card_grant(id, purpose:, instructions:, merchant_ids:)

@@ -325,9 +325,41 @@ class CardGrantsTest < ActionDispatch::IntegrationTest
     @hcb.keep_merchant_lock = false
     member = buyer
     assert order!(member).fulfilled?
-    assert_match(/spent anywhere/, @admin.notifications.last.title)
+    assert_match(/missing a spending limit/, @admin.notifications.last.title)
     assert order!(member).card_grant_payout.failed?
     assert_equal 2_500, @hcb.paid_cents
+  end
+
+  test "an item without merchant IDs is sent with pre-authorization, and later orders top it up" do
+    @item.update!(merchant_ids: [], pre_authorization_required: true)
+    member = buyer
+    assert order!(member).fulfilled?
+    _, _, sent = @hcb.writes.sole
+    assert_equal [ "", true ], sent.values_at("merchant_lock", "pre_authorization_required")
+    assert_nil @admin.notifications.find_by("title LIKE '%spending limit%'")
+
+    assert order!(member).fulfilled?
+    assert_equal 5_000, @hcb.grant["amount_cents"]
+  end
+
+  test "turning pre-authorization on starts a new grant instead of topping up an unchecked one" do
+    member = buyer
+    order!(member)
+    assert_equal false, @hcb.grant["pre_authorization_required"]
+    @item.update!(pre_authorization_required: true)
+    order!(member)
+    assert order!(member).fulfilled?
+    assert_equal [ [ 2_500, false ], [ 5_000, true ] ],
+                 @hcb.grants.map { it.values_at("amount_cents", "pre_authorization_required") }
+  end
+
+  test "admins hear about a grant that HCB created without pre-authorization" do
+    @item.update!(merchant_ids: [], pre_authorization_required: true)
+    @hcb.keep_pre_authorization = false
+    order = order!(buyer)
+    assert order.fulfilled?
+    assert_match(/missing a spending limit/, @admin.notifications.last.title)
+    assert_match(/didn't turn on pre-authorization/, order.card_grant_payout.error)
   end
 
   test "an expired token refreshes once, and a refused refresh asks admins to reconnect" do
@@ -393,6 +425,7 @@ class CardGrantsTest < ActionDispatch::IntegrationTest
       { card_grant_amount: "0" } => /Amount must be more than \$0/,
       { card_grant_amount: "20", merchant_ids_text: " " } => /Merchant IDs can't be blank/,
       { card_grant_amount: "", merchant_ids_text: "1234" } => /Amount can't be blank/,
+      { card_grant_amount: "", merchant_ids_text: "", pre_authorization_required: "1" } => /Amount can't be blank while pre-auth/,
       { merchant_ids_text: "https://amazon.com" } => /isn't a valid merchant ID/ }.each do |fields, message|
       patch admin_shop_item_path(@item), params: { shop_item: fields }
       assert_response :unprocessable_entity
@@ -403,6 +436,10 @@ class CardGrantsTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_shop_item_path(@item)
     assert_equal 123_450, @item.reload.card_grant_cents
     assert_equal %w[111 222 333], @item.merchant_ids
+    patch admin_shop_item_path(@item), params: { shop_item: { merchant_ids_text: "", pre_authorization_required: "1",
+                                                                 regions: { usa: { hours: "1" } } } }
+    assert_redirected_to admin_shop_item_path(@item)
+    assert_equal [ [], true ], [ @item.reload.merchant_ids, @item.pre_authorization_required? ]
     get versions_admin_shop_item_path(@item)
     assert_response :success
   end
@@ -423,9 +460,15 @@ class CardGrantsTest < ActionDispatch::IntegrationTest
 
     steam = ShopItem.find_by!(name: "$15 Steam gift card")
     file = Rails.root.join("tmp/card_grants_test.csv")
-    File.write(file, "item_id,name,amount,merchant_ids\n#{steam.id},#{steam.name},15.00,555 666\n")
+    laptop = ShopItem.find_by!(name: "Mystery grant")
+    File.write(file, <<~CSV)
+      item_id,name,amount,merchant_ids,pre_authorization_required
+      #{steam.id},#{steam.name},15.00,0555 666,false
+      #{laptop.id},#{laptop.name},100,,true
+    CSV
     capture_io { Rake::Task["card_grants:save"].execute(Rake::TaskArguments.new([ :path ], [ file.to_s ])) }
-    assert_equal [ 1_500, %w[555 666] ], [ steam.reload.card_grant_cents, steam.merchant_ids ]
+    assert_equal [ 1_500, %w[0555 666], false ], [ steam.reload.card_grant_cents, steam.merchant_ids, steam.pre_authorization_required? ]
+    assert_equal [ 10_000, [], true ], [ laptop.reload.card_grant_cents, laptop.merchant_ids, laptop.pre_authorization_required? ]
     assert_equal 1, steam.shop_item_versions.count
   ensure
     FileUtils.rm_f(file) if file

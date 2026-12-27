@@ -87,7 +87,9 @@ class ShopItem < ApplicationRecord
 
   MERCHANT_ID_FORMAT = /\A[A-Za-z0-9]{1,30}\z/
 
-  validate :card_grant_must_be_complete, if: -> { card_grant_cents_changed? || merchant_ids_changed? || @card_grant_amount_invalid }
+  validate :card_grant_must_be_complete, if: -> {
+    card_grant_cents_changed? || merchant_ids_changed? || pre_authorization_required_changed? || @card_grant_amount_invalid
+  }
 
   def kind_label = KIND_LABELS.fetch(kind, kind.to_s.humanize)
 
@@ -223,9 +225,13 @@ class ShopItem < ApplicationRecord
 
   def tracked_changes = saved_changes.slice(:name, :tier, :kind, :description, :image_url,
                                             :stock, :status, :featured, :gem_cost,
-                                            :fulfilment_instructions, :card_grant_cents, :merchant_ids)
+                                            :fulfilment_instructions, :card_grant_cents, :merchant_ids,
+                                            :pre_authorization_required)
 
   def card_grant? = card_grant_cents.present?
+
+  # With neither, HCB lets the card be spent anywhere.
+  def card_grant_restricted? = merchant_ids.any? || pre_authorization_required?
 
   # Dollars as typed on the item form.
   def card_grant_amount
@@ -263,10 +269,12 @@ class ShopItem < ApplicationRecord
       errors.add(:card_grant_amount, "must be in dollars and cents, like 25.00")
     elsif card_grant? && !card_grant_cents.between?(1, CardGrant::MAX_CENTS)
       errors.add(:card_grant_amount, "must be more than $0 and at most #{CardGrant.dollars(CardGrant::MAX_CENTS)}")
-    elsif card_grant? && merchant_ids.empty?
-      errors.add(:merchant_ids_text, "can't be blank. Without one, HCB lets the card be spent anywhere.")
+    elsif card_grant? && !card_grant_restricted?
+      errors.add(:merchant_ids_text, "can't be blank unless pre-authorization is on.")
     elsif merchant_ids.any? && !card_grant?
       errors.add(:card_grant_amount, "can't be blank while there are merchant IDs.")
+    elsif pre_authorization_required? && !card_grant?
+      errors.add(:card_grant_amount, "can't be blank while pre-authorization is on.")
     end
     if (invalid = merchant_ids.find { !it.match?(MERCHANT_ID_FORMAT) })
       errors.add(:merchant_ids_text, "can't include #{invalid.truncate(40)}. It isn't a valid merchant ID.")
