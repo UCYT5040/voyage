@@ -12,10 +12,9 @@ class HackatimeLink < ApplicationRecord
   validates :hackatime_project_name, presence: true, length: { maximum: 255 },
             uniqueness: { scope: :project_id, case_sensitive: true,
                           message: "is already linked to this project" }
-  # Hackatime's stats endpoint reads a comma as a separator between project names.
-  validates :hackatime_project_name, format: { without: /,/, message: "cannot contain a comma" }
   validates :counted_seconds, numericality: { greater_than_or_equal_to: 0, only_integer: true }
   validate :not_linked_to_another_project
+  after_save :unlink_from_practice_project, if: :saved_change_to_hackatime_project_name?
   before_destroy :keep_if_reviewed
 
   scope :stale, ->(older_than: 15.minutes.ago) {
@@ -57,13 +56,21 @@ class HackatimeLink < ApplicationRecord
   def not_linked_to_another_project
     return if project.nil? || hackatime_project_name.blank?
 
-    other = HackatimeLink.joins(:project)
-                         .where(projects: { user_id: project.user_id, deleted_at: nil })
-                         .where.not(project_id: project.id)
-                         .where(hackatime_project_name: hackatime_project_name)
-                         .includes(:project).first
+    other = same_name_links(tutorial: false).includes(:project).first
     return if other.nil?
 
-    errors.add(:hackatime_project_name, "is already linked to #{other.project.title}")
+    errors.add(:hackatime_project_name, "“#{hackatime_project_name}” is already linked to #{other.project.title}")
+  end
+
+  # Practice projects are never paid by the hour, so a real project can take their links.
+  def unlink_from_practice_project
+    same_name_links(tutorial: true).destroy_all
+  end
+
+  def same_name_links(tutorial:)
+    HackatimeLink.joins(:project)
+                 .where(projects: { user_id: project.user_id, deleted_at: nil, tutorial: tutorial })
+                 .where.not(project_id: project.id)
+                 .where(hackatime_project_name: hackatime_project_name)
   end
 end

@@ -49,12 +49,20 @@ class ProjectShipSystemTest < ApplicationSystemTestCase
         assert_selector "input[name='project[used_tutorial]'][required]", count: 2, visible: :all
       end
       screenshot "project-ship/dialog-unanswered-#{size}"
+
+      find("[data-coin-estimate='19']", text: "Up to 19 coins").scroll_to(:center)
+      find_button("How this is worked out").click
+      bubble = find(".hint.is-open .hint__bubble", text: "Reviewers can approve fewer hours.")
+      assert bubble.evaluate_script("(() => { const b = this.getBoundingClientRect(), p = this.closest('.gate__panel').getBoundingClientRect(); return b.left >= p.left && b.right <= p.right && b.top >= p.top && this.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)) })()"),
+             "the explanation is cut off at #{size}"
+      screenshot "project-ship/dialog-coin-hint-#{size}"
     end
 
     within("#ship-form") do
       assert_button "Ship", disabled: true
       choose "No", name: "project[submitted_elsewhere]"
       check "I've tested it end to end and made sure there are no 404s or errors."
+      check "I've checked that my screenshot shows the project running and isn't a logo."
       assert_button "Ship", disabled: true
       choose "Yes", name: "project[used_tutorial]"
       assert_button "Ship", disabled: true
@@ -87,6 +95,7 @@ class ProjectShipSystemTest < ApplicationSystemTestCase
     within("#ship-form") do
       fill_in "What's new since your last ship?", with: "Added a second panel."
       check "I've tested it end to end and made sure there are no 404s or errors."
+      check "I've checked that my screenshot shows the project running and isn't a logo."
       click_on "Add another link"
       find_all("input[name='project[tutorial_links][]']").last.fill_in(with: "https://example.com/new-guide")
       click_on "Reship"
@@ -107,7 +116,10 @@ class ProjectShipSystemTest < ApplicationSystemTestCase
 
     visit project_path(hardware)
     click_on "Ship"
-    within("#ship-form") { assert_no_field tested }
+    within("#ship-form") do
+      assert_no_field tested
+      assert_unchecked_field "I've checked that my screenshot shows the hardware in a photo or render and isn't a logo."
+    end
 
     visit project_path(software)
     click_on "Ship"
@@ -120,6 +132,8 @@ class ProjectShipSystemTest < ApplicationSystemTestCase
 
     within("#ship-form") do
       check tested
+      assert_button "Ship", disabled: true
+      check "I've checked that my screenshot shows the project running and isn't a logo."
       click_on "Ship"
     end
     assert_no_selector "#ship[open]"

@@ -65,11 +65,14 @@ Rails.application.routes.draw do
   get "/search", to: "people_search#show", as: :people_search
   get "/devlogs/:id", to: "devlog_links#show", as: :devlog_link, constraints: { id: /\d+/ }
 
-  resources :devlogs, only: [] do
-    resources :comments, only: %i[create destroy], controller: "devlog_comments"
+  concern :likeable do
     resource :like, only: %i[create destroy]
-    resources :likers, only: :index, controller: "devlog_likers"
+    resources :likers, only: :index
   end
+  resources :devlogs, only: [], concerns: :likeable do
+    resources :comments, only: %i[create destroy], controller: "devlog_comments"
+  end
+  resources :devlog_comments, :profile_comments, only: [], concerns: :likeable
 
   resources :review_decisions, only: [] do
     resources :comments, only: %i[create destroy], controller: "review_comments" do
@@ -161,6 +164,7 @@ Rails.application.routes.draw do
   post "tbh/sync", to: "tbh#sync", as: :tbh_sync
   post "tbh/buy", to: "tbh#buy", as: :tbh_buy
   post "tbh/prestige", to: "tbh#prestige", as: :tbh_prestige
+  resource :leaderboards, only: :show
 
   resource :circuit, only: %i[show create destroy], controller: "circuits" do
     post :join
@@ -192,7 +196,9 @@ Rails.application.routes.draw do
       post :refresh
       post :ship
     end
-    resources :devlogs, only: [ :create, :edit, :update, :destroy ]
+    resources :devlogs, only: [ :create, :edit, :update, :destroy ] do
+      resource :preview, only: :create, controller: "devlog_previews"
+    end
     resource :devlog_draft, only: :update do
       resources :attachments, only: [ :create, :destroy ], controller: "devlog_draft_attachments"
       resource :preview, only: :show, controller: "devlog_draft_previews"
@@ -200,6 +206,7 @@ Rails.application.routes.draw do
     resource :devlog_payout, only: :show
     resources :lapse_timelapses, only: :index
     resource :checks, only: [ :show, :create ], controller: "project_checks"
+    resource :ship_note, only: :update
   end
 
   # Token is optional in the path; WebhookTokenInPath lifts it into a header before the path is logged.

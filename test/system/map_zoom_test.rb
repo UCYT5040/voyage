@@ -36,36 +36,27 @@ class MapZoomTest < ApplicationSystemTestCase
     assert_selector ".emote-bar", visible: :visible
   end
 
-  test "islands unlock in story order, and a newly opened island plays its unlock once" do
-    ferris = create_published_campaign(region_id: WorldMap.region_id("ferris-city"), title: "Lost-and-found",
-                                       lore: "Someone left a ticket stub under the wheel.")
-    pyrospokes = create_published_campaign(region_id: WorldMap.region_id("pyrospokes"), title: "Forged with friends")
+  test "an island opens when its campaign is published, and plays its unlock once" do
+    ferris_id = WorldMap.region_id("ferris-city")
 
     visit "/home"
-    assert_selector "a.map-region--locked[href='/map/#{ferris.region_id}']"
-    visit "/map/#{ferris.region_id}"
-    assert_text "Finish Quicksand Island to unlock this island."
-    assert_text "Someone left a ticket stub under the wheel."
-    assert_text "Road patch"
-    screenshot "map-locked-panel"
-    visit "/map/#{pyrospokes.region_id}"
-    assert_text "Finish Ferris City to unlock this island."
-    visit "/map/#{WorldMap.region_id("hotspot")}"
+    assert_selector "a.map-region--locked[href='/map/#{ferris_id}']"
+    visit "/map/#{ferris_id}"
     assert_text "Secret prize"
-    assert CampaignEnrollment.start!(user: @user, campaign: ferris).errors.any?
+    screenshot "map-locked-panel"
 
-    CampaignEnrollment.create!(user: @user, campaign: @campaign, started_at: 1.day.ago, status: :completed)
+    create_published_campaign(region_id: ferris_id, title: "Lost-and-found")
     visit "/home"
-    assert_selector ".map-unlock.is-opening[data-region='#{ferris.region_id}']", visible: :all
+    assert_selector ".map-unlock.is-opening[data-region='#{ferris_id}']", visible: :all
     screenshot "map-unlock"
-    assert_no_selector ".map-unlock[data-region='#{ferris.region_id}']", visible: :all, wait: 5
-    assert_selector "a.map-region--locked[href='/map/#{pyrospokes.region_id}']"
+    assert_no_selector ".map-unlock[data-region='#{ferris_id}']", visible: :all, wait: 5
+    assert_selector "a.map-region:not(.map-region--locked)[href='/map/#{ferris_id}']"
 
     visit "/home"
     assert_no_selector ".map-unlock.is-opening", visible: :all
   end
 
-  test "a forked campaign's map trail splits into its paths and joins again" do
+  test "a forked campaign's map trail draws the selected path between the shared steps" do
     campaign = Campaign.create!(region_id: 2, title: "The Fork", description: "Two roads.",
                                 badge_name: "Forker", badge_glyph: "⚑",
                                 paths_attributes: [ { key: "low", position: 1, name: "The low road" },
@@ -83,17 +74,18 @@ class MapZoomTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(1440, 1000)
     visit "/map/2"
     within(".map-trail-frame[data-region='2']") do
-      assert_selector ".map-trail__node", count: 6
-      assert_selector ".map-trail__path line", count: 6, visible: :all
+      assert_selector ".map-trail__node", count: 5
+      assert_selector ".map-trail__node[aria-label='Step 2: Ship low, on The low road'] svg.icon"
+      assert_selector ".map-trail__node[aria-label='Step 4: Write it up']"
+    end
+    find(".map-panel[data-region='2'] .campaign-fork__reply", text: "The high road").click
+    within(".map-trail-frame[data-region='2']") do
+      assert_selector ".map-trail__node", count: 4
       assert_selector ".map-trail__node[aria-label='Step 2: Ship high, on The high road'] svg.icon"
       assert_selector ".map-trail__node[aria-label='Step 4: Write it up']"
     end
-    nodes = all(".map-trail-frame[data-region='2'] .map-trail__node").to_h { |n| [ n["data-trail-index"], n.rect ] }
-    shipped_low = nodes[campaign.steps.find_by!(descriptor: "Ship low").id.to_s]
-    shipped_high = nodes[campaign.steps.find_by!(descriptor: "Ship high").id.to_s]
-    assert_operator (shipped_low.y - shipped_high.y).abs, :>, 20
     covered = page.evaluate_script(<<~JS)
-      [...document.querySelectorAll(".map-trail-frame[data-region='2'] .map-trail__node")].filter((node) => {
+      [...document.querySelectorAll(".map-trail-frame[data-region='2'] .map-trail__node:not([hidden])")].filter((node) => {
         const r = node.getBoundingClientRect()
         return !node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
       }).map((node) => node.getAttribute("aria-label"))
@@ -130,9 +122,9 @@ class MapZoomTest < ApplicationSystemTestCase
     end
     assert_selector ".map-panel[data-region='2']", visible: :visible
 
-    find(".map-trail-frame[data-region='2'] .map-trail__node[aria-label*='Ship high']").click
+    find(".map-trail-frame[data-region='2'] .map-trail__node[aria-label*='Ship low']").click
     within(".map-panel[data-region='2']") do
-      assert_selector ".campaign-scene__view", text: "Ship high"
+      assert_selector ".campaign-scene__view", text: "Ship low"
       assert_equal "true", find(".campaign-route__stop[title='Pick a path']")["aria-pressed"]
     end
     screenshot "campaign-panel-selected"

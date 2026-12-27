@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 class CommentsComponent < Ui::BaseComponent
-  def initialize(comments:, form_url:, remove_path:, field_id:, viewer:, mentioned: ->(_) { [] },
+  # `reactions:` is nil where the comments can't be reacted to.
+  def initialize(comments:, form_url:, remove_path:, field_id:, viewer:, reactions:, mentioned: ->(_) { [] },
                  total: nil, more_href: nil, compact: false, collapse_after: nil,
                  maxlength: 500, empty_message: "No comments yet!", prompt: "Add a comment",
                  submit_label: "Comment", focus_submit: false)
@@ -15,6 +16,7 @@ class CommentsComponent < Ui::BaseComponent
     @remove_path = remove_path
     @field_id = field_id
     @viewer = viewer
+    @reactions = reactions
     @mentioned = mentioned
     @total = total
     @more_href = more_href
@@ -38,7 +40,8 @@ class CommentsComponent < Ui::BaseComponent
   def earlier_comments = @collapse_after ? comments.to_a[0...-@collapse_after] : []
 
   def comment_item(comment)
-    CommentComponent.new(comment: comment, viewer: viewer, remove_path: remove_path, body_html: body_html(comment))
+    CommentComponent.new(comment: comment, viewer: viewer, remove_path: remove_path, body_html: body_html(comment),
+                         reactions: @reactions&.call(comment))
   end
 
   def body_html(comment) = MarkdownText.render(Mentions.link(comment.body, @mentioned.call(comment)))

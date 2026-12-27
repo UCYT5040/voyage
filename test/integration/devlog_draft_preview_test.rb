@@ -61,6 +61,104 @@ class DevlogDraftPreviewTest < ActionDispatch::IntegrationTest
     assert_select ".devlog-body a[href='#{profile_path(other.username)}']", text: "@#{other.username}"
   end
 
+  test "markdown that members commonly mistype still renders, and nothing they wrote is dropped" do
+    other = create_user(username: "maplebrook")
+    draft(body: <<~MARKDOWN)
+      #1 on the list was the **save bug **that wiped runs, and ~~old ~~code is gone. ~Slack style~ works.
+
+      Drew it on a <canvas> with Vec<String>, about ~5 to ~6 hours, in ~/code and ~/art, and **a** b **c**.
+
+      Run `pay @maplebrook **now **ok` or ask @maplebrook.
+
+      ```
+      **kept **as @maplebrook typed ~it~
+      ```
+
+      <script>alert(1)</script> <img src=x onerror=alert(1)>
+
+      ## Real heading
+    MARKDOWN
+
+    get project_devlog_draft_preview_path(@project)
+
+    assert_response :success
+    save_artifact "devlog_preview_markdown_cases"
+    assert_select ".devlog-body" do |(body)|
+      assert_select "h1", count: 0
+      assert_select "h2", text: "Real heading"
+      assert_equal [ "save bug", "a", "c" ], body.css("strong").map(&:text)
+      assert_equal [ "old", "Slack style" ], body.css("del").map(&:text)
+      assert_includes body.text, "#1 on the list was the save bug that wiped runs, and old code is gone."
+      assert_includes body.text, "Drew it on a <canvas> with Vec<String>, about ~5 to ~6 hours, in ~/code and ~/art"
+      assert_equal "pay @maplebrook **now **ok", body.at_css("p code").text
+      assert_equal "**kept **as @maplebrook typed ~it~\n", body.at_css("pre code").text
+      assert_select "a[href='#{profile_path(other.username)}']", text: "@maplebrook", count: 1
+      assert_select "script, img, canvas, [onerror]", count: 0
+    end
+  end
+
+  test "tables, dividers, numbered lists and checkboxes render the way they were typed" do
+    draft(body: <<~MARKDOWN.gsub("\n", "\r\n"))
+      Benchmarks:
+      | run | `ms` |
+      |---|---|
+      | cold | 40 |
+
+      First half
+      ---
+      - last bullet
+      ---
+
+      3. third https://example.com/a
+         1. nested
+      4. fourth
+
+      - [ ] sorting
+      - [x] **saving**
+      - [link](https://example.com/b)
+
+      ```
+      text
+      ---
+      3. kept
+      | a | b |
+      |---|---|
+      ```
+    MARKDOWN
+
+    get project_devlog_draft_preview_path(@project)
+
+    assert_response :success
+    save_artifact "devlog_preview_blocks"
+    assert_select ".devlog-body" do |(body)|
+      assert_equal [ "Benchmarks:", "First half" ], body.css("> p").map(&:text)
+      assert_equal %w[run ms cold 40], body.css("table th, table td").map(&:text)
+      assert_select "hr", count: 2
+      assert_select "h1, h2", count: 0
+      assert_equal [ "3", nil ], body.css("ol").map { |list| list["start"] }
+      assert_select "ol[start='3'] > li", count: 2
+      assert_select "a[href='https://example.com/a']", text: "https://example.com/a"
+      assert_equal [ false, true ], body.css("li > input[type=checkbox][disabled]").map { |box| box.key?("checked") }
+      assert_equal [ "sorting", "saving" ], body.css("li:has(> input)").map { |item| item.text.strip }
+      assert_equal "text\n---\n3. kept\n| a | b |\n|---|---|\n", body.at_css("pre code").text
+      assert_no_match(/[\u{E000}\u{E001}]/, body.to_html)
+    end
+  end
+
+  test "list numbers stay with their own list, inside quotes and next to line breaks" do
+    draft(body: "1. a | b\n   5. nested\n\ntext\n\n3. first  \n   second\n\n> 7. quoted")
+
+    get project_devlog_draft_preview_path(@project)
+
+    assert_response :success
+    save_artifact "devlog_preview_list_numbers"
+    assert_select ".devlog-body" do |(body)|
+      assert_equal [ nil, "5", "3", "7" ], body.css("ol").map { |list| list["start"] }
+      assert_select "ol[start='3'] > li > br", count: 1
+      assert_select "blockquote ol[start='7'] > li", text: "quoted"
+    end
+  end
+
   test "an empty draft says there is nothing to preview" do
     get project_devlog_draft_preview_path(@project)
 

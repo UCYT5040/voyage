@@ -29,7 +29,7 @@ module Ui
 
     def initialize(event:, connected: true, reviewable: false, devlogs: nil,
                    hour_reviews: nil, paid_ids: nil, latest_answered_id: nil, owner: nil,
-                   review_comments: {})
+                   ship_note_revisions: nil, ship_note_editable: false, review_comments: {})
       @event = event
       @review_comments = review_comments
       @connected = connected
@@ -39,11 +39,15 @@ module Ui
       @hour_reviews = hour_reviews
       @paid_ids = paid_ids
       @latest_answered_id = latest_answered_id
+      @ship_note_revisions = ship_note_revisions.to_a
+      @ship_note_editable = ship_note_editable
     end
 
     private
 
-    attr_reader :event
+    attr_reader :event, :ship_note_revisions
+
+    def ship_note_editable? = @ship_note_editable
 
     def connected? = @connected
 

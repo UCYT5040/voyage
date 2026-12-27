@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_140111) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -155,6 +155,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_140111) do
     t.datetime "updated_at", null: false
     t.index ["campaign_id", "position"], name: "index_campaign_paths_on_campaign_id_and_position", unique: true
     t.index ["campaign_id"], name: "index_campaign_paths_on_campaign_id"
+  end
+
+  create_table "campaign_pauses", force: :cascade do |t|
+    t.bigint "campaign_enrollment_id", null: false
+    t.datetime "started_at", null: false
+    t.datetime "ended_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["campaign_enrollment_id"], name: "index_campaign_pauses_on_campaign_enrollment_id"
   end
 
   create_table "campaign_step_actions", force: :cascade do |t|
@@ -561,6 +570,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_140111) do
     t.string "likeable_type", null: false
     t.bigint "liker_id", null: false
     t.string "liker_type", null: false
+    t.integer "kind", default: 0, null: false
     t.index ["likeable_type", "likeable_id"], name: "index_likes_on_likeable"
     t.index ["liker_type", "liker_id", "likeable_type", "likeable_id"], name: "index_likes_on_liker_and_likeable", unique: true
     t.index ["liker_type", "liker_id"], name: "index_likes_on_liker"
@@ -696,6 +706,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_140111) do
     t.datetime "started_at"
     t.integer "status", default: 0, null: false
     t.datetime "updated_at", null: false
+    t.jsonb "reviewer_results", default: [], null: false
+    t.integer "reviewer_status"
     t.index ["project_id", "created_at"], name: "index_project_check_runs_on_project_id_and_created_at"
     t.index ["ship_snapshot_id"], name: "index_project_check_runs_on_ship_snapshot_id", unique: true
   end
@@ -890,6 +902,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_140111) do
     t.index ["user_id", "week"], name: "index_shell_entries_on_user_id_and_week"
   end
 
+  create_table "ship_note_revisions", force: :cascade do |t|
+    t.bigint "project_event_id", null: false
+    t.text "body", default: "", null: false
+    t.datetime "created_at", null: false
+    t.index ["project_event_id"], name: "index_ship_note_revisions_on_project_event_id"
+  end
+
   create_table "ship_snapshots", force: :cascade do |t|
     t.integer "ai_seconds"
     t.date "counting_start_on"
@@ -911,6 +930,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_140111) do
     t.integer "art_seconds"
     t.integer "lapse_seconds"
     t.integer "art_overlap_seconds"
+    t.bigint "campaign_enrollment_id"
+    t.index ["campaign_enrollment_id"], name: "index_ship_snapshots_on_campaign_enrollment_id"
     t.index ["project_id", "created_at"], name: "index_ship_snapshots_on_project_id_and_created_at"
     t.index ["verdict", "project_id"], name: "index_ship_snapshots_on_verdict_and_project_id"
   end
@@ -990,6 +1011,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_140111) do
     t.datetime "approved_at"
     t.bigint "approved_by_id"
     t.datetime "cancelled_at"
+    t.boolean "coins_kept", default: false, null: false
     t.datetime "created_at", null: false
     t.text "external_note"
     t.datetime "fulfilled_at"
@@ -1376,6 +1398,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_140111) do
     t.datetime "username_changed_at"
     t.string "api_key_digest"
     t.datetime "api_key_created_at"
+    t.integer "streak_freezes_awarded", default: 0, null: false
+    t.date "streak_freezes_awarded_on"
+    t.boolean "leaderboard_hidden", default: false, null: false
     t.index "lower((username)::text) text_pattern_ops", name: "index_users_on_lower_username_pattern"
     t.index ["api_key_digest"], name: "index_users_on_api_key_digest", unique: true, where: "(api_key_digest IS NOT NULL)"
     t.index ["email"], name: "index_users_on_email"
@@ -1427,6 +1452,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_140111) do
   add_foreign_key "campaign_enrollments", "shop_orders", column: "reward_order_id"
   add_foreign_key "campaign_enrollments", "users"
   add_foreign_key "campaign_paths", "campaigns"
+  add_foreign_key "campaign_pauses", "campaign_enrollments"
   add_foreign_key "campaign_step_actions", "campaign_enrollments"
   add_foreign_key "campaign_step_actions", "campaign_steps"
   add_foreign_key "campaign_step_completions", "campaign_enrollments"
@@ -1506,6 +1532,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_140111) do
   add_foreign_key "saved_shop_items", "shop_items"
   add_foreign_key "saved_shop_items", "users"
   add_foreign_key "shell_entries", "users"
+  add_foreign_key "ship_note_revisions", "project_events", on_delete: :cascade
+  add_foreign_key "ship_snapshots", "campaign_enrollments", on_delete: :nullify
   add_foreign_key "shop_item_options", "shop_items"
   add_foreign_key "shop_item_regions", "shop_items"
   add_foreign_key "shop_item_sources", "shop_items"

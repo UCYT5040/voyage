@@ -8,7 +8,7 @@
     </summary>
     <div class="mt-3">
       <%= render CommentsComponent.new(
-            comments: comments, viewer: viewer,
+            comments: comments, viewer: viewer, reactions: nil,
             form_url: helpers.review_decision_comments_path(decision),
             remove_path: ->(comment) { helpers.review_decision_comment_path(decision, comment) },
             field_id: self.class.field_id(decision), prompt: "Reply", submit_label: "Reply",

@@ -4,6 +4,8 @@ module Streaks
   # `/hours` costs one request per day; never called from a render, since this talks to the network.
   class Backfill
     DEFAULT_LIMIT = 14
+    # Today plus seven, so the run just after Sunday ends still covers that week's Monday.
+    RECHECK_DAYS = 8
 
     Result = Data.define(:ok, :error, :days_fetched, :streak_days) do
       def ok? = ok
@@ -25,7 +27,8 @@ module Streaks
       total
     end
 
-    # `recheck_days` fetches that many recent days again even when stored: a newly linked project adds time to them.
+    # `recheck_days` fetches that many recent days again even when stored: a newly linked project
+    # adds time to them, and Hackatime can receive a day's time after that day was fetched.
     def initialize(user, limit: DEFAULT_LIMIT, recheck_days: 0)
       @user = user
       @limit = limit

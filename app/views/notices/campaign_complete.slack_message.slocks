@@ -8,7 +8,7 @@ section "You did it! You beat *#{slack_escape(campaign.title)}*.", markdown: tru
 
 if local_assigns[:held]
   context [ mrkdwn_text("⏳ Your reward comes once the fraud check passes on your ships. I'll message you then.") ]
-elsif campaign.reward_item
+elsif campaign.reward_item && !user.campaign_enrollments.find_by(campaign: campaign)&.reward_from_step?
   section "🎁 *#{slack_escape(campaign.reward_item.name)}* is waiting for you. " \
           "Make sure to claim your prize on the region page!", markdown: true
 end

@@ -50,6 +50,50 @@ class DevlogWritingSystemTest < ApplicationSystemTestCase
     assert_not Devlog.exists?(devlog.id)
   end
 
+  test "an edit is previewed with its media before it is saved" do
+    devlog = create_devlog(@project)
+    devlog.media.attach(screenshot_upload(as: "one.png"))
+    written = devlog.body
+    visit edit_project_devlog_path(@project, devlog)
+    box.fill_in with: "Got the **inventory grid** saving between runs, drag and drop included."
+    screenshot "devlog_edit_with_preview_button"
+
+    click_on "Preview"
+    within "dialog#devlog_edit_preview_dialog" do
+      assert_selector ".devlog-body strong", text: "inventory grid"
+      assert_selector ".devlog-card__media img:not([src^='blob:'])", count: 1
+      screenshot "devlog_edit_preview"
+      click_on "Close"
+    end
+
+    attach_file "devlog_media", [ file_fixture("screenshot.png").to_s ] * 2, make_visible: true
+    box.send_keys " Sorting comes next."
+    click_on "Preview"
+    within "dialog#devlog_edit_preview_dialog" do
+      assert_selector ".devlog-body", text: "Sorting comes next."
+      assert_selector ".devlog-card__media img[src^='blob:']", count: 2
+      assert_no_selector ".devlog-card__media img:not([src^='blob:'])"
+      assert page.evaluate_async_script(<<~JS), "a chosen file didn't display"
+        const done = arguments[0]
+        const images = [...document.querySelectorAll("#devlog_edit_preview_dialog .devlog-card__media img")]
+        Promise.all(images.map((image) => image.decode())).then(() => done(true), () => done(false))
+      JS
+      screenshot "devlog_edit_preview_new_files"
+      click_on "Close"
+    end
+    assert_equal written, devlog.reload.body
+    assert_equal 1, devlog.media.count
+
+    page.current_window.resize_to(MobileViewport::WIDTH, MobileViewport::HEIGHT)
+    scroll_to find_button("Save devlog"), align: :center
+    assert page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    screenshot "devlog_edit_with_preview_button_mobile"
+
+    click_on "Save devlog"
+    assert_text "was updated"
+    assert_equal 2, devlog.reload.media.count
+  end
+
   test "a draft follows the member to another device until it is posted" do
     create_devlog(@project)
     draft = "Halfway through the inventory screen, the drag and drop still snaps back."
@@ -147,6 +191,113 @@ class DevlogWritingSystemTest < ApplicationSystemTestCase
     end
   end
 
+  test "posting during an upload shows that it is uploading and posts once it finishes" do
+    visit project_path(@project)
+    hold_uploads
+    box.fill_in with: "Got the inventory grid saving between runs, drag and drop included."
+    attach_file "devlog_media", file_fixture("screenshot.png").to_s, make_visible: true
+    click_on "Post devlog"
+
+    assert_button "Uploading…", disabled: true
+    page.execute_script("document.getElementById('devlog_body').form.requestSubmit()")
+    scroll_to find(".devlog-post"), align: :center
+    screenshot "devlog_post_uploading"
+
+    page.execute_script("window.releaseUpload()")
+    assert_text "Wrote a devlog"
+    assert_button "Post devlog"
+    assert_equal [ 1 ], @project.devlogs.map { |devlog| devlog.media.count }
+  end
+
+  test "an upload cut off by the proxy is reported and posting again sends the file" do
+    visit project_path(@project)
+    hold_uploads
+    box.fill_in with: "Got the inventory grid saving between runs, drag and drop included."
+    attach_file "devlog_media", file_fixture("screenshot.png").to_s, make_visible: true
+    click_on "Post devlog"
+    assert_button "Uploading…", disabled: true
+
+    page.execute_script("window.failUpload()")
+    assert_selector "[data-autosave-target=uploadNotice]", text: "The upload failed."
+    assert_button "Post devlog", disabled: false
+    assert_equal 0, @project.devlogs.count
+    scroll_to find(".devlog-post"), align: :center
+    screenshot "devlog_post_upload_failed"
+
+    click_on "Post devlog"
+    assert_text "Wrote a devlog"
+    assert_equal [ 1 ], @project.devlogs.map { |devlog| devlog.media.count }
+  end
+
+  test "removing the file that failed to upload clears the error" do
+    visit project_path(@project)
+    hold_uploads
+    attach_file "devlog_media", file_fixture("screenshot.png").to_s, make_visible: true
+    page.execute_script("window.failUpload()")
+    assert_selector "[data-autosave-target=uploadNotice]"
+
+    click_on "Remove screenshot.png"
+    assert_no_selector "[data-autosave-target=uploadNotice]"
+  end
+
+  test "a file removed while it uploads is not posted" do
+    visit project_path(@project)
+    hold_uploads
+    box.fill_in with: "Got the inventory grid saving between runs, drag and drop included."
+    choose_media "first.png", "second.png", "third.png"
+    click_on "Remove second.png"
+    click_on "Post devlog"
+    assert_button "Uploading…", disabled: true
+
+    page.execute_script("window.releaseUpload()")
+    assert_text "Wrote a devlog"
+    assert_equal [ %w[first.png third.png] ], posted_media
+    screenshot "devlog_posted_without_removed_file"
+  end
+
+  test "files added while another uploads are each posted once" do
+    visit project_path(@project)
+    hold_uploads
+    box.fill_in with: "Got the inventory grid saving between runs, drag and drop included."
+    choose_media "first.png"
+    choose_media "first.png", "second.png"
+    click_on "Post devlog"
+    assert_button "Uploading…", disabled: true
+
+    page.execute_script("window.releaseUpload()")
+    assert_selector "#devlog_draft_media .composer__file-item", text: "first.png", count: 1
+    page.execute_script("window.releaseUpload()")
+    assert_text "Wrote a devlog"
+    assert_equal [ %w[first.png second.png] ], posted_media
+  end
+
+  def posted_media = @project.devlogs.map { |devlog| devlog.media.map { |item| item.filename.to_s }.sort }
+
+  def choose_media(*names)
+    page.execute_script(<<~JS, names, Base64.strict_encode64(file_fixture("screenshot.png").binread))
+      const bytes = Uint8Array.from(atob(arguments[1]), (char) => char.charCodeAt(0))
+      const transfer = new DataTransfer()
+      arguments[0].forEach((name) => transfer.items.add(new File([bytes], name, { type: "image/png", lastModified: 1 })))
+      const input = document.getElementById("devlog_media")
+      input.files = transfer.files
+      input.dispatchEvent(new Event("change", { bubbles: true }))
+    JS
+  end
+
+  def hold_uploads
+    page.execute_script(<<~JS)
+      const realFetch = window.fetch
+      window.fetch = (url, options) => {
+        if (!String(url).endsWith("/devlog_draft/attachments")) return realFetch(url, options)
+
+        return new Promise((resolve) => {
+          window.releaseUpload = () => resolve(realFetch(url, options))
+          window.failUpload = () => resolve(new Response("", { status: 502 }))
+        })
+      }
+    JS
+  end
+
   test "several images on one devlog are laid out in a grid" do
     devlog = create_devlog(@project)
     devlog.media.attach(Array.new(3) { |i| screenshot_upload(as: "shot-#{i}.png") })
@@ -166,6 +317,126 @@ class DevlogWritingSystemTest < ApplicationSystemTestCase
     click_on "Bold"
 
     assert_equal "shipped the **ledger**", box.value
+  end
+
+  test "formatting a selection that ends in a space still renders in the preview" do
+    visit project_path(@project)
+
+    box.fill_in with: "Please suggest things to add next, not the old ledger page at all."
+    select_in_box "suggest things "
+    click_on "Bold"
+    assert_equal "Please **suggest things** to add next, not the old ledger page at all.", box.value
+
+    select_in_box "**suggest things** "
+    click_on "Bold"
+    assert_equal "Please suggest things to add next, not the old ledger page at all.", box.value
+
+    select_in_box "suggest things "
+    click_on "Bold"
+    select_in_box " old ledger "
+    click_on "Strikethrough"
+    click_on "Preview"
+
+    within "dialog#devlog_draft_preview_dialog" do
+      assert_selector ".devlog-body strong", text: "suggest things"
+      struck = find(".devlog-body del", text: "old ledger")
+      assert_equal "line-through", struck.style("text-decoration-line")["text-decoration-line"]
+      assert_operator preview_bottom_gap, :>=, 24
+      screenshot "devlog_preview_formatting"
+    end
+
+    page.current_window.resize_to(MobileViewport::WIDTH, MobileViewport::HEIGHT)
+    assert_operator preview_bottom_gap, :>=, 24
+    screenshot "devlog_preview_formatting_mobile"
+  end
+
+  test "formatting several lines at once marks each line and keeps list markers" do
+    written = "Shipped the ledger page today.\n\n- faster saves\n- **new icons**\n- [ ] docs\n\n1. next up: sorting"
+    formatted = "**Shipped the ledger page today.**\n\n- **faster saves**\n- **new icons**\n- [ ] **docs**\n\n1. **next up: sorting**"
+    visit project_path(@project)
+
+    box.fill_in with: written
+    select_in_box written
+    click_on "Bold"
+    assert_equal formatted, box.value
+
+    click_on "Preview"
+    within "dialog#devlog_draft_preview_dialog" do
+      assert_selector ".devlog-body strong", count: 5
+      assert_selector ".devlog-body ul li strong", text: "faster saves"
+      assert_selector ".devlog-body ol li strong", text: "next up: sorting"
+      assert_no_text "**"
+      screenshot "devlog_preview_several_lines"
+      click_on "Close"
+    end
+
+    select_in_box formatted
+    click_on "Bold"
+    assert_equal written.delete("*"), box.value
+  end
+
+  test "tables, dividers, numbered lists and checkboxes fit in the preview on desktop and phones" do
+    cells = %w[operation baseline_ms optimised_ms allocations retained_objects]
+    visit project_path(@project)
+    box.fill_in with: <<~MARKDOWN
+      Benchmarks from today:
+      | #{cells.join(" | ")} |
+      |#{"---|" * cells.size}
+      | save | 40 | 12 | 900 | 10 |
+      | load | 35 | 11 | 700 | 8 |
+
+      Next up
+      ---
+      98. sorting
+      99. filters
+         4. by name
+
+      100. search
+
+      - [ ] write docs
+      - [x] fix saving, which took far longer than it should have because the ledger kept losing rows
+      - plain bullet
+    MARKDOWN
+    click_on "Preview"
+
+    within "dialog#devlog_draft_preview_dialog" do
+      assert_selector ".devlog-body table td", text: "save"
+      assert_selector ".devlog-body hr"
+      assert_selector ".devlog-body ol[start='98'] > li", count: 3
+      assert_selector ".devlog-body input[type=checkbox]:disabled", count: 2
+      screenshot "devlog_preview_blocks"
+      page.execute_script("document.documentElement.dataset.theme = 'dark'")
+      screenshot "devlog_preview_blocks_dark"
+      page.execute_script("delete document.documentElement.dataset.theme")
+    end
+
+    page.current_window.resize_to(MobileViewport::WIDTH, MobileViewport::HEIGHT)
+    assert page.evaluate_script(<<~JS), "the preview scrolls sideways"
+      (() => {
+        const panel = document.querySelector("#devlog_draft_preview_dialog .gate__panel")
+        return panel.scrollWidth <= panel.clientWidth
+      })()
+    JS
+    page.execute_script("document.querySelector('#devlog_draft_preview_dialog hr').scrollIntoView({ block: 'center' })")
+    screenshot "devlog_preview_blocks_mobile"
+  end
+
+  def select_in_box(text)
+    page.execute_script(<<~JS, text)
+      const field = document.getElementById("devlog_body")
+      const from = field.value.indexOf(arguments[0])
+      field.setSelectionRange(from, from + arguments[0].length)
+    JS
+  end
+
+  def preview_bottom_gap
+    page.evaluate_script(<<~JS)
+      (() => {
+        const panel = document.querySelector("#devlog_draft_preview_dialog .gate__panel")
+        const card = panel.querySelector(".devlog-card")
+        return panel.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom
+      })()
+    JS
   end
 
   test "the composer previews chosen media, counts characters and opens the link field" do

@@ -3,6 +3,7 @@
 class CampaignEnrollmentsController < ApplicationController
   def create
     campaign = Campaign.published.find(params.expect(:campaign_id))
+    resuming = current_user.campaign_enrollments.parked.exists?(campaign: campaign)
     enrollment = CampaignEnrollment.start!(user: current_user, campaign: campaign)
 
     if enrollment.errors.any?
@@ -11,7 +12,7 @@ class CampaignEnrollmentsController < ApplicationController
     else
       found = Campaigns::Progress.collect_prizes!(enrollment)
       redirect_to map_region_path(campaign.region_id),
-                  notice: [ "You joined #{campaign.title}!", *found ].join(" ")
+                  notice: [ "You #{resuming ? "resumed" : "joined"} #{campaign.title}!", *found ].join(" ")
     end
   end
 
