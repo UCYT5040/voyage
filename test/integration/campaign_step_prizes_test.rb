@@ -3,6 +3,8 @@
 require "test_helper"
 
 class CampaignStepPrizesTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
+
   setup do
     @sticker = Stickers.special.first
     @patch = ShopItem.create!(name: "Kiverian patch", status: :campaign_only, fulfilment_instructions: "Mail from HQ.")
@@ -96,6 +98,41 @@ class CampaignStepPrizesTest < ActionDispatch::IntegrationTest
     enrollment.reload
     assert enrollment.completed?
     assert enrollment.done?(@prize)
+  end
+
+  test "a campaign whose last prize step hands out the finish reward gives the member one order for it" do
+    @prize.update!(position: 4)
+    @campaign.update!(reward_item: @patch)
+    user = create_user(username: "bramric", country: "germany", address_line_1: "Marktplatz 1", city: "Bremen",
+                       postal_code: "28195", address_first_name: "Bram", address_last_name: "Ric")
+    sign_in_as user
+    enrollment = CampaignEnrollment.start!(user: user, campaign: @campaign)
+    create_released_project(user: user)
+    held = create_shipped_project(user: user)
+    held.update_columns(integrity_status: Project.integrity_statuses[:pending])
+    release_project(held.reload)
+
+    completion = enrollment.step_completions.find_by!(campaign_step: @prize)
+    post claim_campaign_step_prize_path(completion)
+    assert_equal [ @patch.id ], user.shop_orders.pluck(:shop_item_id)
+
+    held.reload.store_integrity!(passed: true)
+    messages = enqueued_jobs.size
+    held.apply_integrity!(passed: true)
+    finished = enqueued_jobs.drop(messages).select { it["job_class"] == "SlackDmJob" }
+                            .map { it["arguments"].first["text"] }.grep(/You beat/).sole
+    assert_no_match(/is waiting for you/, finished)
+
+    assert enrollment.reload.reward_paid?
+    get map_region_path(@campaign.region_id)
+    assert_select "form[action=?]", claim_reward_campaign_enrollment_path(enrollment), count: 0
+    assert_select ".campaign-scene__reward", text: /Earned\s+2 gems and the Roadwalker badge/
+    FileUtils.mkdir_p(Rails.root.join("tmp/screenshots"))
+    File.write(Rails.root.join("tmp/screenshots/campaign_reward_from_step.html"), response.body)
+
+    post claim_reward_campaign_enrollment_path(enrollment)
+    assert_equal "There's no reward to claim right now.", flash[:alert]
+    assert_equal 1, user.shop_orders.count
   end
 
   test "a prize node at the head of a path is collected when the member picks that path" do
