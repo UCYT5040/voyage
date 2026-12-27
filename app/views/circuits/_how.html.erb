@@ -3,4 +3,5 @@
   <li>Log <strong><%= @threshold_hours %>h</strong> on Hackatime to turn <strong class="text-blue-700">blue</strong>. Once a reviewer approves your hours and they pass the fraud check, you turn <strong class="text-gold-700">gold</strong>. That can happen after the week ends.</li>
   <li>When every member is gold, each gets <strong><%= CircuitWeek::TIERS[0] %> coins</strong>. Each gets <strong><%= CircuitWeek::TIERS[50.hours] %></strong> if the circuit's approved hours that week total 50 or more, and <strong><%= CircuitWeek::TIERS[100.hours] %></strong> at 100 or more.</li>
   <li>Each all-gold week adds 1 to the circuit's week streak. Every <%= Circuit::STREAK_GEM_WEEKS %> gold weeks in a row, each member gets <strong>1 gem</strong>.</li>
+  <li>The member who's been in the circuit longest is its leader and can rename it. If they leave, the next-longest member takes over.</li>
 </ol>
