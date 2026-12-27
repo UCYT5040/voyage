@@ -76,7 +76,7 @@ module Streaks
 
       while in_window?(date)
         if qualified.include?(date)
-          count += 1 + gaps.size
+          count += 1
           spent = spend(gaps)
           available -= spent
           earned -= spent

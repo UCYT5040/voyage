@@ -78,7 +78,7 @@ class StreakTest < ActiveSupport::TestCase
     (0..13).each { |n| worked(n) unless n == 3 }
     before = @user.streak_freezes
 
-    assert_equal 14, recount, "the missed day is bridged, not skipped"
+    assert_equal 13, recount, "the missed day keeps the run going without adding to it"
     assert @user.reload.streak_freezes < Streaks::Recount::MAX_FREEZES + before
     assert ActivityDay.find_by(user: @user, on: @user.today - 3).day_frozen?,
            "the spend has to be a row somebody can point at"
@@ -90,7 +90,7 @@ class StreakTest < ActiveSupport::TestCase
     3.times { recount }
 
     assert_equal 1, @user.activity_days.day_frozen.count
-    assert_equal 14, @user.reload.streak_days
+    assert_equal 13, @user.reload.streak_days
   end
 
   test "a freeze is recorded on a missed day that Hackatime already reported as zero" do
@@ -108,7 +108,7 @@ class StreakTest < ActiveSupport::TestCase
 
     recount
 
-    assert_equal 41, recount, "the first recount records two freezes, leaving room for the third"
+    assert_equal 38, recount, "the first recount records two freezes, leaving room for the third"
     assert_equal 3, @user.activity_days.day_frozen.count
   end
 
@@ -147,7 +147,7 @@ class StreakTest < ActiveSupport::TestCase
     (0..20).each { |n| worked(n) if n.even? }
     recount
 
-    assert_operator @user.reload.streak_days, :<=, 5,
+    assert_operator @user.reload.streak_days, :<=, 3,
                     "two freezes bridge two gaps, not every other day forever"
   end
 
@@ -201,7 +201,7 @@ class StreakTest < ActiveSupport::TestCase
       ActivityDay.record!(user: @user, on: @user.today - 1, source: :frozen)
       worked(0)
 
-      assert_equal 4, recount
+      assert_equal 2, recount
       assert_equal 0, @user.reload.streak_freezes
     end
   end
@@ -212,7 +212,7 @@ class StreakTest < ActiveSupport::TestCase
     2.times { recount }
 
     weeks = ((0..13).to_a - [ 3, 4 ]).map { (@user.today - it).strftime("%G-%V") }.uniq.size
-    assert_equal 14, @user.reload.streak_days
+    assert_equal 12, @user.reload.streak_days
     assert_equal 2, @user.activity_days.day_frozen.count
     assert_equal (weeks - 2).clamp(0, Streaks::Recount::MAX_FREEZES), @user.streak_freezes
   end
@@ -273,7 +273,7 @@ class StreakTest < ActiveSupport::TestCase
 
     travel_to Time.utc(2026, 12, 24, 12) do
       worked(0)
-      2.times { assert_equal 4, recount }
+      2.times { assert_equal 2, recount }
       assert_equal 0, @user.reload.streak_freezes
     end
 
