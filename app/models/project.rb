@@ -671,7 +671,7 @@ class Project < ApplicationRecord
     extra = Notices.standing_change(user) { released = grant_release!(override_by: override_by, &on_release) }
     return false if released.nil?
 
-    Notices.released(self, coins: released.sum(&:coins), gems: gems_released, extra: extra)
+    Notices.released(self, coins: released.sum(&:coins), gems: released.sum(&:gems), extra: extra)
     Notification.reward_released!(self)
     Circuits::Settle.for_project(self)
     true
@@ -1202,11 +1202,6 @@ class Project < ApplicationRecord
 
     lines << "Adjusted from #{review.computed_hours}h: #{review.justification}" if review.adjusted?
     lines.join(" ")
-  end
-
-  def gems_released
-    LedgerEntry.where(user: user, kind: [ :high_quality, :quality_reversed ], source: self)
-               .sum(:gems)
   end
 
   # A round's grants are paid at its release, which is never before its approval, so `since` is the approval time.
