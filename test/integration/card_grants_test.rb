@@ -73,10 +73,14 @@ class CardGrantsTest < ActionDispatch::IntegrationTest
     assert_equal 5_000, sent["amount_cents"]
     assert_operator sent["purpose"].length, :<=, 30
     assert sent["purpose"].end_with?("(##{@item.id})")
-    assert_match(/For switches and keycaps\..*Voyage reward for Mechanical Keyboard Parts Grant.*receipt/m, sent["instructions"])
+    assert_match(/For switches and keycaps\..*Voyage reward for "Mechanical Keyboard Parts Grant".*receipt/m, sent["instructions"])
     assert_equal MERCHANTS.join(","), sent["merchant_lock"]
-    assert_equal "We've set up your #{@item.name}", member.notifications.last.title
+    assert_equal "We've set up your \"#{@item.name}\"", member.notifications.last.title
     dm = slack_dms.last
+    [ sent["instructions"], sent["invite_message"], dm ].each do
+      assert_includes it, CardGrant::MISUSE
+      assert_includes it, "Hack Club's fiscal sponsorship platform"
+    end
     [ sent["instructions"], sent["invite_message"], dm ].each { assert_not_includes it, CardGrant::PRE_AUTHORIZATION }
     assert_includes dm, "is ready"
 

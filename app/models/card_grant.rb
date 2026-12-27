@@ -14,6 +14,7 @@ class CardGrant < ApplicationRecord
 
   PRE_AUTHORIZATION = "Before the card works, open the grant on HCB and submit a link to the product you want, " \
                       "plus screenshots of your cart. You can use the card once HCB approves it."
+  MISUSE = "If you misuse the grant, you can be blacklisted from Hack Club programs."
 
   belongs_to :user
   belongs_to :shop_item
@@ -43,14 +44,16 @@ class CardGrant < ApplicationRecord
   def self.purpose_suffix(item) = " (##{item.id})"
 
   def self.instructions_for(item)
-    reminder = "This is your Voyage reward for #{item.name}. Please only spend it on what the grant is for. " \
-               "You're expected to upload a receipt to HCB for every purchase."
+    reminder = "This is your Voyage reward for \"#{item.name}\". Please only spend it on what the grant is for. " \
+               "You're expected to upload a receipt to HCB, Hack Club's fiscal sponsorship platform, " \
+               "for every purchase. #{MISUSE}"
     [ item.description.to_s.strip.truncate(DESCRIPTION_LENGTH).presence, reminder,
       (PRE_AUTHORIZATION if item.pre_authorization_required?) ].compact.join("\n\n")
   end
 
   def self.invite_message_for(item)
-    [ "Here's your Voyage reward for #{item.name}. Please upload a receipt to HCB for every purchase.",
+    [ "Here's your Voyage reward for \"#{item.name}\". Please upload a receipt to HCB, " \
+      "Hack Club's fiscal sponsorship platform, for every purchase. #{MISUSE}",
       (PRE_AUTHORIZATION if item.pre_authorization_required?) ].compact.join("\n\n")
   end
 
