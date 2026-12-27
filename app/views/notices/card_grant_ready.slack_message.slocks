@@ -1,0 +1,8 @@
+grant = order.card_grant_payout.card_grant
+
+header "💳 Your card grant for order ##{order.id} is ready"
+
+section "Howdy! Your #{CardGrant.dollars(order.card_grant_payout.amount_cents)} card grant for " \
+        "*#{slack_escape(order.item_name)}* is ready on #{grant.url ? "<#{grant.url}|HCB>" : 'HCB'}. " \
+        "Sign in with #{slack_escape(grant.email)} to use it. Please upload a receipt for each purchase.",
+        markdown: true
