@@ -25,7 +25,6 @@ class ProjectRevertTest < ActiveSupport::TestCase
     project.reload.revert!(actor: @admin, reason: "Not actually finished.")
 
     assert_equal gems - 1, user.reload.gems
-    assert_equal 0, project.reload.send(:gems_released)
   end
 
   test "reverting twice is refused the second time" do

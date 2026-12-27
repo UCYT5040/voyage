@@ -111,6 +111,24 @@ class ReviewOutcomeMessagesTest < ActionDispatch::IntegrationTest
     assert_no_match(/integrity|pass/i, sent[:text])
   end
 
+  test "a released reship names only the gems that round paid" do
+    hold_for_integrity
+    approve(high_quality: "1")
+    first = messages_from { @project.reload.record_integrity!(passed: true) }.pluck(:text).grep(/Gems for high quality/).sole
+    save("released-high-quality", first)
+
+    assert @project.reload.ship!(actor: @user.reload)
+    record_ship_hours(@project, seconds: 10 * 3600)
+    hold_for_integrity
+    approve
+    gems = @user.reload.gems
+    second = messages_from { @project.reload.record_integrity!(passed: true) }.pluck(:text).grep(/Coins awarded/).sole
+    save("released-reship", second)
+
+    assert_equal gems, @user.reload.gems
+    assert_no_match(/gem/i, second)
+  end
+
   test "a failed check before the reward is paid sends one message without the fraud service's words" do
     hold_for_integrity
     approve
