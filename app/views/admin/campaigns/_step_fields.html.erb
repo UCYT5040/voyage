@@ -57,9 +57,9 @@
       </div>
       <%= render Ui::FieldComponent.new(form: sf, name: :descriptor, maxlength: 200, required: true,
             label: "Title", placeholder: "Ship your first game") %>
-      <%= render Ui::FieldComponent.new(form: sf, name: :lore_after, as: :text_area, rows: 3,
-            label: "Lore after this step", note: "optional") %>
     <% end %>
+    <%= render Ui::FieldComponent.new(form: sf, name: :lore_after, as: :text_area, rows: 3,
+          label: "Lore after this step", note: "optional") %>
     <% if step.prize? || step.prize.present? %>
       <%= render Ui::FieldComponent.new(form: sf, name: :prize, as: :select, label: "Cosmetic",
             choices: grouped_options_for_select(

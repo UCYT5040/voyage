@@ -264,6 +264,33 @@ class AdminCampaignsTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_campaigns_path
   end
 
+  test "a prize step's lore after the step can be edited in the form" do
+    sign_in_as create_user(role: :super_admin)
+    post admin_campaigns_path, params: {
+      campaign: {
+        region_id: 1, title: "The Kiverian Road", description: "A road.",
+        gem_reward: 2, badge_name: "Roadwalker", badge_glyph: "⚑", badge_rarity: "rare",
+        merch_name: "Road patch", merch_description: "A patch.", merch_image: screenshot_upload,
+        steps_attributes: {
+          "0" => { position: 1, kind: "prize", descriptor: "", prize: "profile_frame:brass",
+                   lore_after: "Here, a brass frame. Wear it well." }
+        }
+      }
+    }
+    campaign = Campaign.sole
+    step = campaign.steps.sole
+    assert_equal "Here, a brass frame. Wear it well.", step.lore_after
+
+    get edit_admin_campaign_path(campaign)
+    assert_select "textarea[name$='[lore_after]']", text: "Here, a brass frame. Wear it well."
+
+    patch admin_campaign_path(campaign), params: {
+      campaign: { steps_attributes: { "0" => { id: step.id, kind: "prize", lore_after: "" } } }
+    }
+    assert_redirected_to edit_admin_campaign_path(campaign)
+    assert step.reload.lore_after.blank?
+  end
+
   test "a campaign with enrollments cannot be destroyed" do
     campaign = Campaign.create!(region_id: 1, title: "The Road", description: "A road.")
     CampaignEnrollment.create!(campaign: campaign, user: create_user, status: :active,
