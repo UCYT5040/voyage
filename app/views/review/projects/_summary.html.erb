@@ -17,6 +17,11 @@
             href: project.repo_url, target: "_blank", rel: "noopener") %>
     <% end %>
   <% end %>
+  <% if (fart = fart_url(project)) %>
+    <% panel.with_action do %>
+      <%= render Ui::ExternalLinkComponent.new(fart, label: "Open in FART ↗") %>
+    <% end %>
+  <% end %>
   <% telescreen_links = { "Project" => fraud_review_url(project),
                           "Hackatime" => telescreen_url(project, from: current&.window_start, to: current&.window_end) }.compact %>
   <% if telescreen_links.one? %>
