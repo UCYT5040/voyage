@@ -2443,6 +2443,7 @@
     top: calc(100% + 0.25rem);
     right: auto;
     bottom: auto;
+    z-index: 42;
     width: max-content;
     max-width: 18rem;
     white-space: normal;
