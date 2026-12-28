@@ -46,7 +46,7 @@ class HeaderBalancesTest < ApplicationSystemTestCase
     within ".balance-popover" do
       assert_row "Spendable", earned - total
       assert_no_text "Earned all-time"
-      assert_row "Gems", 0
+      assert_no_text "Gems"
       assert_row "Streak", "0 days"
       assert_text "Each week with a counted day earns you one streak freeze."
     end
@@ -59,6 +59,7 @@ class HeaderBalancesTest < ApplicationSystemTestCase
 
     shot "after_390", 390, 844
     open_popover
+    within(".balance-popover") { assert_row "Gems", 0 }
     popover = page.evaluate_script(<<~JS)
       (() => {
         const box = document.querySelector(".balance-popover").getBoundingClientRect()
@@ -94,13 +95,35 @@ class HeaderBalancesTest < ApplicationSystemTestCase
     within ".balance-popover" do
       assert_row "Spendable", 0
       assert_row DEBT_LABEL, owed
-      assert_row "Gems", 1
-      assert_row "Streak", "4 days"
-      assert_text "You have 1 streak freeze left."
+      assert_no_text "Gems"
+      assert_no_text(/streak/i)
     end
     shot "debt_popover_1440", 1440, 900
     screenshot "ui-edge-cases/debt-popover-1440"
+
+    find(".band__chip--gems").click
+    assert_no_selector ".balance-popover"
+    assert_selector "#about-gems", text: "completing campaigns"
+    shot "gems_1440", 1440, 900
+    find(".band__chip--streak").click
+    assert_selector "#streak-today", text: "1 streak freeze left"
+    assert_no_selector "#about-gems"
+    shot "streak_1440", 1440, 900
+
+    # Between 60rem and 72rem only the streak chip is hidden.
+    viewport(1024, 900)
+    open_popover
+    within ".balance-popover" do
+      assert_no_text "Gems"
+      assert_row "Streak", "4 days"
+      assert_text "You have 1 streak freeze left."
+    end
+
     viewport(MobileViewport::WIDTH, MobileViewport::HEIGHT)
+    within ".balance-popover" do
+      assert_row "Gems", 1
+      assert_row "Streak", "4 days"
+    end
     screenshot "ui-edge-cases/debt-popover-390"
   end
 
@@ -143,10 +166,15 @@ class HeaderBalancesTest < ApplicationSystemTestCase
     Flipper.enable(:fairgrounds)
     Flipper.enable(:silver_shells)
     visit shop_path
+    assert_selector ".band__chip--shells", text: "42"
+    find(".band__chip--shells").click
+    assert_selector "#about-shells", text: "Fairgrounds games"
+    shot "shells_tooltip_1440", 1440, 900
+    viewport(390, 844)
     open_popover
     within(".balance-popover") { assert_row "Silver shells", 42 }
-    assert_selector ".band__chip--shells", text: "42"
-    shot "popover_shells_1440", 1440, 900
+    shot "popover_shells_390", 390, 844
+    viewport(1440, 900)
 
     LedgerEntry.grant!(user: @buyer, kind: :granted, coins: 500, reason: "Wide balance")
     @buyer.update_columns(streak_days: 120)

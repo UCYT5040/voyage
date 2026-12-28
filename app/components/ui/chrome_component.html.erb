@@ -57,17 +57,17 @@
                   <dd class="tally"><%= helpers.currency_icon(:coin) %> <%= number_with_delimiter(debt_coins) %></dd>
                 </div>
               <% end %>
-              <div class="balance-popover__row">
+              <div class="balance-popover__row balance-popover__row--gems">
                 <dt>Gems</dt>
                 <dd class="tally"><%= helpers.currency_icon(:gem) %> <%= number_with_delimiter(spendable_gems) %></dd>
               </div>
               <% if shells %>
-                <div class="balance-popover__row">
+                <div class="balance-popover__row balance-popover__row--shells">
                   <dt>Silver shells</dt>
                   <dd class="tally"><%= helpers.currency_icon(:shell) %> <span data-shell-balance><%= number_with_delimiter(shells) %></span></dd>
                 </div>
               <% end %>
-              <div class="balance-popover__row">
+              <div class="<%= class_names("balance-popover__row", "balance-popover__streak": streak.positive?) %>">
                 <dt>Streak</dt>
                 <dd class="tally"><%= helpers.currency_icon(:streak) %> <%= streak_text %></dd>
               </div>
@@ -77,19 +77,24 @@
                 Drops, rainbows, quests and circuits can pay up to <%= LedgerEntry::EXTRAS_PERCENT %>% of what projects and devlogs have paid you. The rest is held until more work passes the fraud check.
               </p>
             <% end %>
-            <p class="balance-popover__rule"><%= streak_rule %><%= helpers.guide_link "currency", "Currency guide", class: "mt-1 block" %></p>
+            <p class="<%= class_names("balance-popover__rule", "balance-popover__streak": streak.positive?) %>"><%= streak_rule %></p>
+            <%= helpers.guide_link "currency", "Currency guide", class: "mt-2 block text-xs" %>
           </div>
         </div>
-        <%= render Ui::BadgeComponent.new(tone: :grape, class: "chip--lg band__chip band__chip--gems") do %>
+        <%= render Ui::BadgeComponent.new(tone: :grape, class: "chip--lg band__chip band__chip--gems", tabindex: 0,
+                                          aria: { describedby: "about-gems" }) do %>
           <%= helpers.currency_icon(:gem) %>
           <span class="tally"><%= number_with_delimiter(spendable_gems) %></span>
           <span class="sr-only"><%= "gem".pluralize(spendable_gems) %></span>
+          <span id="about-gems" role="tooltip" class="hint__bubble">You get gems from making high quality projects, completing campaigns and keeping circuit streaks.</span>
         <% end %>
         <% if shells %>
-          <%= render Ui::BadgeComponent.new(tone: :sky, class: "chip--lg band__chip band__chip--shells") do %>
+          <%= render Ui::BadgeComponent.new(tone: :sky, class: "chip--lg band__chip band__chip--shells", tabindex: 0,
+                                            aria: { describedby: "about-shells" }) do %>
             <%= helpers.currency_icon(:shell) %>
             <span class="tally" data-shell-balance><%= number_with_delimiter(shells) %></span>
             <span class="sr-only">silver shells</span>
+            <span id="about-shells" role="tooltip" class="hint__bubble">You get silver shells from Fairgrounds games, up to a weekly limit. Spend them at the booth there.</span>
           <% end %>
         <% end %>
         <% if streak.positive? %>
