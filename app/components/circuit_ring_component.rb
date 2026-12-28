@@ -1,11 +1,12 @@
 # frozen_string_literal: true
 
-# The week drawn as a ring: members sit on a regular polygon (two make a line, three a triangle, up to a
+# The week drawn as a ring: members sit on a flattened polygon (two make a line, three a triangle, up to a
 # pentagon) and each edge takes the colour of the lesser of its two ends, so the ring only turns gold when everyone has.
 # `empty_seats` adds unfilled positions, drawn faint, for a circuit that is still forming.
 class CircuitRingComponent < ViewComponent::Base
   SIZE = 360
-  RADIUS = 122
+  RADIUS_X = 122
+  RADIUS_Y = 68
   NODE = 32
   RIM = NODE + 5
   OUTLINE = NODE + 10.5
@@ -31,9 +32,9 @@ class CircuitRingComponent < ViewComponent::Base
       start = count == 2 ? Math::PI : -Math::PI / 2
       slots.each_with_index.map do |member, i|
         angle = start + (i * 2 * Math::PI / count)
-        radius = count == 1 ? 0 : RADIUS
-        Node.new(member: member, x: (centre + (radius * Math.cos(angle))).round(1),
-                 y: (centre + (radius * Math.sin(angle))).round(1), state: member ? member.state : :empty)
+        radius_x, radius_y = count == 1 ? [ 0, 0 ] : [ RADIUS_X, RADIUS_Y ]
+        Node.new(member: member, x: (centre + (radius_x * Math.cos(angle))).round(1),
+                 y: (centre + (radius_y * Math.sin(angle))).round(1), state: member ? member.state : :empty)
       end
     end
   end

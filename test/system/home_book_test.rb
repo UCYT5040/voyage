@@ -108,6 +108,31 @@ class HomeBookTest < ApplicationSystemTestCase
     screenshot "home-book-circuit-hint"
   end
 
+  [ 4, 5 ].each do |size|
+    test "a ring of #{size} members is not cropped on the circuit sheet" do
+      others = (2..size).map { |i| connected_user(name: "Knight #{i}", username: "hollowknight#{i}") }
+      circuit = create_circuit(@maker, *others)
+      week = circuit.weeks.create!(starts_on: CircuitWeek.current_starts_on, coins_per_member: 5)
+      [ @maker, *others ].each { |user| week.members.create!(user: user) }
+
+      [ [ 1400, 1100 ], [ 1280, 720 ], [ 900, 1000 ], [ MobileViewport::WIDTH, MobileViewport::HEIGHT ] ].each do |width, height|
+        page.current_window.resize_to(width, height)
+        visit overview_path(book: "circuit")
+        assert_selector ".circuit-ring__node", count: size
+        screenshot "home-book-circuit-ring-#{size}-#{width}"
+        ring, panel = page.evaluate_script(<<~JS)
+          (() => {
+            const panel = document.getElementById("circuit-panel-ring")
+            const ring = panel.querySelector(".circuit-ring")
+            return [ ring.offsetTop + ring.offsetHeight - panel.clientHeight, panel.scrollHeight - panel.clientHeight ]
+          })()
+        JS
+        assert_operator ring, :<=, 0, "#{ring}px of the ring is cropped at #{width}x#{height}"
+        assert_operator panel, :<=, 1, "the ring tab scrolls by #{panel}px at #{width}x#{height}" if height > 720
+      end
+    end
+  end
+
   test "below 64rem each sheet is a tab that slides over the open page" do
     page.current_window.resize_to(900, 1000)
     visit overview_path(book: "weekly")
