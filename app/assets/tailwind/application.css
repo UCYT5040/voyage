@@ -2419,22 +2419,38 @@
     stroke-width: 2.25;
   }
 
-  .band__chip--streak {
-    position: relative;
+  @media (width >= 60rem) {
+    .balance-popover__row--gems,
+    .balance-popover__row--shells {
+      display: none;
+    }
   }
 
-  /* display: none, not visibility, so the lazy frame inside loads only once the tooltip opens. */
-  .band__chip--streak .hint__bubble {
+  @media (width >= 72rem) {
+    .balance-popover__streak {
+      display: none;
+    }
+  }
+
+  .band__chip[tabindex] {
+    position: relative;
+    cursor: var(--cursor-pointer);
+  }
+
+  /* display: none, not visibility, so the streak's lazy frame loads only once its tooltip opens. */
+  .band__chip[tabindex] .hint__bubble {
     display: none;
     top: calc(100% + 0.25rem);
     right: auto;
     bottom: auto;
+    z-index: 42;
     width: max-content;
-    white-space: nowrap;
+    max-width: 18rem;
+    white-space: normal;
   }
 
-  .band__chip--streak:hover .hint__bubble,
-  .band__chip--streak:focus .hint__bubble {
+  .band__chip[tabindex]:hover .hint__bubble,
+  .band__chip[tabindex]:focus .hint__bubble {
     display: block;
     opacity: 1;
     visibility: visible;
