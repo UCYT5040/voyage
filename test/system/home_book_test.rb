@@ -108,6 +108,61 @@ class HomeBookTest < ApplicationSystemTestCase
     screenshot "home-book-circuit-hint"
   end
 
+  [ 4, 5 ].each do |size|
+    test "a ring of #{size} members is not cropped on the circuit sheet" do
+      others = (2..size).map { |i| connected_user(name: "Knight #{i}", username: "hollowknight_of_hallownest_#{i}") }
+      circuit = create_circuit(@maker, *others)
+      week = circuit.weeks.create!(starts_on: CircuitWeek.current_starts_on, coins_per_member: 5)
+      [ @maker, *others ].each { |user| week.members.create!(user: user) }
+
+      [ [ 1400, 1100 ], [ 1280, 720 ], [ 900, 1000 ], [ MobileViewport::WIDTH, MobileViewport::HEIGHT ] ].each do |width, height|
+        page.current_window.resize_to(width, height)
+        visit overview_path(book: "circuit")
+        assert_selector ".circuit-ring__node", count: size
+        screenshot "home-book-circuit-ring-#{size}-#{width}"
+        ring, panel = page.evaluate_script(<<~JS)
+          (() => {
+            const panel = document.getElementById("circuit-panel-ring")
+            const ring = panel.querySelector(".circuit-ring")
+            return [ ring.offsetTop + ring.offsetHeight - panel.clientHeight, panel.scrollHeight - panel.clientHeight ]
+          })()
+        JS
+        assert_operator ring, :<=, 0, "#{ring}px of the ring is cropped at #{width}x#{height}"
+        assert_operator panel, :<=, 1, "the ring tab scrolls by #{panel}px at #{width}x#{height}" if height > 720
+
+        gap, covered = page.evaluate_script(<<~JS)
+          (() => {
+            const discs = [...document.querySelectorAll(".circuit-ring__outline")].map((c) => ({
+              x: c.cx.baseVal.value, y: c.cy.baseVal.value, r: c.r.baseVal.value }))
+            const gaps = discs.map((a, i) => {
+              const b = discs[(i + 1) % discs.length]
+              return Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r
+            })
+            const covered = [...document.querySelectorAll(".circuit-ring__name")].filter((name) => {
+              const box = name.getBBox()
+              return discs.some((d) => {
+                const dx = d.x - Math.max(box.x, Math.min(d.x, box.x + box.width))
+                const dy = d.y - Math.max(box.y, Math.min(d.y, box.y + box.height))
+                return Math.hypot(dx, dy) < d.r
+              })
+            })
+            return [ Math.min(...gaps), covered.length ]
+          })()
+        JS
+        assert_operator gap, :>, 15, "a link between two members is hidden"
+        assert_equal 0, covered, "a username overlaps an avatar"
+      end
+    end
+  end
+
+  test "the circuits heading keeps its own width for a member with no circuit" do
+    visit overview_path(book: "circuit")
+    heading, banner = page.evaluate_script(<<~JS)
+      [ ".circuit-sky__title", ".circuit-sky--banner" ].map((selector) => document.querySelector(`.home-book__sheet ${selector}`).offsetWidth)
+    JS
+    assert_operator heading, :<, banner * 0.7
+  end
+
   test "below 64rem each sheet is a tab that slides over the open page" do
     page.current_window.resize_to(900, 1000)
     visit overview_path(book: "weekly")

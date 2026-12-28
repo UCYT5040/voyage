@@ -4925,7 +4925,6 @@
   }
   .home-book__sheet .circuit-ring--forming {
     max-width: 10.5rem;
-    margin-top: 0.25rem;
   }
   .home-book__sheet .circuit-sky__code-value {
     font-size: var(--text-lg);
@@ -4952,6 +4951,29 @@
   }
   .home-book__sheet .circuit-sky {
     padding: 0.75rem;
+  }
+  .home-book__sheet .circuit-sky:not(.circuit-sky--banner) {
+    display: flex;
+    flex-direction: column;
+  }
+  .home-book__sheet .circuit-sky > * {
+    flex: none;
+  }
+  .home-book__sheet .circuit-sky > .circuit-ring {
+    flex: 1 1 0;
+    min-height: 11rem;
+    margin-top: 0.25rem;
+  }
+  .home-book__sheet .circuit-ring__svg {
+    height: 100%;
+  }
+  .home-book__sheet .circuit-tiers {
+    width: 100%;
+    margin-top: 0.5rem;
+  }
+  .home-book__sheet .circuit-sky__line {
+    margin-top: 0.375rem;
+    font-size: var(--text-xs);
   }
   .home-book__sheet .circuit-sky--banner > p {
     display: none;
@@ -5205,9 +5227,9 @@
       transform: translateY(25%) scale(0.6);
     }
     .home-book__sheet--circuit {
-      bottom: -10%;
+      bottom: -20%;
       width: calc(var(--sheet-w) - 2rem);
-      height: 70%;
+      height: 80%;
       transform: translateY(-12%) scale(0.6);
       transition-delay: 60ms;
     }
