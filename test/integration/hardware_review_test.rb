@@ -120,4 +120,35 @@ class HardwareReviewTest < ActionDispatch::IntegrationTest
     assert software.reload.approved?
     assert_nil software.events.find_by(kind: :approved).details&.dig("hardware_checks")
   end
+
+  test "a hardware project on GitHub links to FART" do
+    @project.update_columns(repo_url: "github.com/Octocat/board.git/tree/main/pcb?tab=readme")
+
+    get review_project_path(@project)
+
+    assert_select "#review-summary a[href='https://fart.hackclub.com/Octocat/board'][target='_blank']",
+                  text: /Open in FART/
+  end
+
+  test "no FART link without a GitHub repository" do
+    [ "https://gitlab.com/group/board", "https://example.com/github.com/octocat/board",
+      "https://github.com/octocat", "javascript:alert(1)", nil ].each do |url|
+      @project.update_columns(repo_url: url)
+
+      get review_project_path(@project)
+
+      assert_response :success
+      assert_select "a", { text: /Open in FART/, count: 0 }, url.inspect
+    end
+  end
+
+  test "no FART link for a software project" do
+    software = create_shipped_project
+    software.update_columns(repo_url: "https://github.com/octocat/app")
+
+    get review_project_path(software)
+
+    assert_response :success
+    assert_select "a", { text: /Open in FART/, count: 0 }
+  end
 end
